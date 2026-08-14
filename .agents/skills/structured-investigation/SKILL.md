@@ -5,6 +5,7 @@ license: MIT
 metadata:
   author: kenpusney
   version: "0.4.1"
+  deprecated: true
 ---
 
 # Structured Investigation

@@ -5,6 +5,7 @@ license: MIT
 metadata:
   author: kenpusney
   version: "0.6.0"
+  deprecated: true
 ---
 
 # Delivery Acceptance

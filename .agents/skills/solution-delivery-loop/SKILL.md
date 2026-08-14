@@ -5,6 +5,7 @@ license: MIT
 metadata:
   author: kenpusney
   version: "0.7.0"
+  deprecated: true
 ---
 
 # Solution Delivery Loop

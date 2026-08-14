@@ -3,6 +3,7 @@
   "skills": {
     "challenge": {
       "source": "git@github.com:kimmywork/skills",
+      "sourceUrl": "git@github.com:kimmywork/skills",
       "sourceType": "git",
       "skillPath": "drafting/skills/challenge/SKILL.md",
       "computedHash": "7571cde2342116a6c35e508f4df9292c81133118048dab27a8cac81213a5a50e"
@@ -11,16 +12,17 @@
       "source": "kimmywork/skills",
       "sourceType": "github",
       "skillPath": "delivery/skills/delivery-acceptance/SKILL.md",
-      "computedHash": "fbc9ce26b4ac1cf7ec121a9925480c1d89aca10ef23421c49edf9d96250aa124"
+      "computedHash": "37fe1c07406c1ab1eaef3101b00bb36ee1d5380824217721f0046414aa77f371"
     },
     "implementation-execution": {
       "source": "kimmywork/skills",
       "sourceType": "github",
       "skillPath": "delivery/skills/implementation-execution/SKILL.md",
-      "computedHash": "929979cd20f5161562a924eec341455181cff86027e54d25c9d316a8baf34a00"
+      "computedHash": "069d9b6a7abb720e33acebfab59f4abe41d12e3fb427cdaab7ebf976ab81484a"
     },
     "probing": {
       "source": "git@github.com:kimmywork/skills",
+      "sourceUrl": "git@github.com:kimmywork/skills",
       "sourceType": "git",
       "skillPath": "drafting/skills/probing/SKILL.md",
       "computedHash": "37ee7f289ccaade98838fa11ba940cf75dcd468286e1d78def1e741434d9ba1d"
@@ -29,37 +31,37 @@
       "source": "kimmywork/skills",
       "sourceType": "github",
       "skillPath": "delivery/skills/process-distillation/SKILL.md",
-      "computedHash": "c4fd45fabc20cdf1fa9b0d26246a9e96eeec8f6e425cf849b660453f14ab4d8f"
+      "computedHash": "2517f070c4a26747c12616e5d75dc9112065fa8a69457fdba165fcf9d0a0ff87"
     },
     "requirement-discovery": {
       "source": "kimmywork/skills",
       "sourceType": "github",
       "skillPath": "delivery/skills/requirement-discovery/SKILL.md",
-      "computedHash": "969e3240856cf2a53bc3492d850c541a32ffd76563d32bddcc98b572b5bb6337"
+      "computedHash": "86840276aace9795ed5797a8f170fe3011d163d37dc2c5eb0b94cb60ac43db0c"
     },
     "review-feedback": {
       "source": "kimmywork/skills",
       "sourceType": "github",
       "skillPath": "delivery/skills/review-feedback/SKILL.md",
-      "computedHash": "3e6fb440dd0041aae61c6d054f28129370d0d402e30831a1c759ac3e9fbb9173"
+      "computedHash": "9c349163cb27af80c95165adfaee1e6cd94910c0606e9971cfcb8c223c88d84f"
     },
     "solution-delivery-loop": {
       "source": "kimmywork/skills",
       "sourceType": "github",
       "skillPath": "delivery/skills/solution-delivery-loop/SKILL.md",
-      "computedHash": "7f38dcf77a11beb5473858e83a143664e70a44122a13152606ee282441e1aada"
+      "computedHash": "375c28b2dfda4e1d36b7e6b85da2bf1f9bbe51d30a54627dc2a34f5ea09f19b7"
     },
     "solution-design": {
       "source": "kimmywork/skills",
       "sourceType": "github",
       "skillPath": "delivery/skills/solution-design/SKILL.md",
-      "computedHash": "e33b4bf4e503cba8852ba24f499f09c2097125606cb0211ed025e6609e75776a"
+      "computedHash": "533c50c111f0380bd4b11a0dcec772c3baae374ea456881f29c0d4dcebd85488"
     },
     "structured-investigation": {
       "source": "kimmywork/skills",
       "sourceType": "github",
       "skillPath": "delivery/skills/structured-investigation/SKILL.md",
-      "computedHash": "6c1eb8fdfe792fcbb1b64b8f5613a037e196766fb0b54dd851886ecff76cdb7b"
+      "computedHash": "5a0337cdf985acb5386fbb75e0a9ec62ebb5e664eb26e42eda4893583710a9bb"
     }
   }
 }

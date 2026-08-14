@@ -5,6 +5,7 @@ license: MIT
 metadata:
   author: kenpusney
   version: "0.5.1"
+  deprecated: true
 ---
 
 # Process Distillation
