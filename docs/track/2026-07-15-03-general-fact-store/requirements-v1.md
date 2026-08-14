@@ -1,5 +1,5 @@
 ---
-status: in_progress
+status: done
 scope_type: standalone
 created: 2026-07-15
 version: 1
@@ -107,6 +107,14 @@ The first three forms create nodes, `knows/2` creates an edge, and `impart/3` is
 - `FactStore` uses the existing RocksDB database and follows the repository's storage-key, serialization, error, and reopen conventions.
 - Provider lookup must narrow candidates by predicate key before term unification; v1 must not scan unrelated predicates for a goal.
 - Retraction and write failures must not leave partially visible facts.
+
+## Contract clarifications (confirmed with author, 2026-07-15)
+
+These decisions resolve ambiguities found while checking the requirements against the current implementation. They are contract, not implementation details.
+
+1. **retract/retractall on logical facts**: candidates are narrowed by predicate key first (per R6), then matched by unification against the stored term tree. `retract/1` removes the first match in canonical key order and fails when nothing matches; `retractall/1` removes every match and always succeeds. Exact ground retract is a special case of this rule.
+2. **Reserved names**: besides the canonical graph predicates, every `(name, arity)` pair registered as a builtin, index, graph-algorithm, or graph-view predicate is reserved. Writing a logical fact whose `(name, arity)` collides with a reserved pair is rejected with a clear error — never stored silently. This includes `edge_id/4`, `bm25/3`, `vector_similar/3`, `temporal_between/3`, `functor/3`, `append/3`, `call/3..8`, and the `set_*_property/3` predicates.
+3. **asserta/assertz ordering**: logical facts have no clause-order semantics in this increment. Both asserta and assertz store by canonical identity; iteration order is canonical key order. This is documented, not silent.
 
 ## Non-goals
 

@@ -47,6 +47,8 @@ prop_Key(Id, Value).
 
 When writing `Label(Id)` for an existing node, preserve existing properties and merge the label.
 
+Unreserved ground facts with arity three or greater (e.g. `impart(zlf, katurupi, tongtong).`) are durable logical facts in the general FactStore: content-addressed identity, idempotent re-apply, predicate-scoped query and retract/retractall, no clause-order semantics. Non-ground facts and reserved `(name, arity)` collisions (builtin/index/graph predicates, canonical names at arity >= 3) are rejected. Property-bearing edges use only the canonical form `edge(Source, Type, Target, { props... })`; the former `EdgeType(Source, Target, Props)` shortcut is a logical fact, never an edge.
+
 ## Query Predicates
 
 Use the new predicates. Do not add compatibility aliases for old query names unless explicitly requested.

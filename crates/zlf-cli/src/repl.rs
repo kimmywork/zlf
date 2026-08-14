@@ -62,10 +62,13 @@ fn print_help() {
     println!("  ?bm25(\"软件\", Node, Score).");
     println!("  node(alice, [person], {{ name: \"Alice\" }}).");
     println!("  knows(alice, bob).");
+    println!("  edge(alice, knows, bob, {{ since: 2024 }}).");
+    println!("  impart(zlf, katurupi, tongtong).");
     println!("  friend(X, Y) :- knows(X, Y).");
     println!("  ? retract(person(alice)).");
     println!("  ? retract(edge(alice, knows, bob)).");
     println!("  ? retract(prop_name(alice, _)).");
+    println!("  ? retract(impart(zlf, _, _)).");
 }
 
 fn eval_repl_source(db: &ZlfDatabase, source: &str) -> Result<serde_json::Value> {

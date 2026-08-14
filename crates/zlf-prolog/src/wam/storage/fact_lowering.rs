@@ -41,7 +41,6 @@ pub fn lower_fact(fact: &Term) -> WamResult<FactMutation> {
             property(id, name.trim_start_matches("prop_"), value)
         }
         (name, [source, target]) => edge(source, name, target, None),
-        (name, [source, target, props]) => edge(source, name, target, Some(props)),
         _ => Err(WamError::Provider("unsupported storage fact".to_string())),
     }
 }

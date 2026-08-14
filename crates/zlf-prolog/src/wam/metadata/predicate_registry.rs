@@ -21,6 +21,8 @@ pub enum PredicateKind {
     PropertyShortcut,
     /// User-defined compiled rule.
     UserRule,
+    /// Durable logical fact in the general FactStore (arity >= 3).
+    LogicalFact,
     /// Graph algorithm builtin (reachable, shortest_path, degree, etc.).
     GraphAlgorithm,
     /// Introspection predicate (predicate/3, rule/3, etc.).

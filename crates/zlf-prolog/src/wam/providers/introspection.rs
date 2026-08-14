@@ -136,6 +136,7 @@ fn kind_name(kind: &PredicateKind) -> &'static str {
         PredicateKind::EdgeShortcut => "edge_shortcut",
         PredicateKind::PropertyShortcut => "property_shortcut",
         PredicateKind::UserRule => "user_rule",
+        PredicateKind::LogicalFact => "logical_fact",
         PredicateKind::GraphAlgorithm => "graph_algorithm",
         PredicateKind::Introspection => "introspection",
     }

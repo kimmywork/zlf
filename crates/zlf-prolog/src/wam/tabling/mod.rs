@@ -15,5 +15,6 @@ pub use backend::{PersistedTable, RocksTableBackend, TableBackend};
 pub use key::{NormalizedTerm, TableKey};
 pub use manager::{TableManager, TableMetricsSnapshot};
 pub use store::{TableAnswer, TableDependencies, TableEntry, TableLimits, TableState, TableStore};
+pub use terms::is_ground;
 
 pub(crate) use evaluator::evaluate_tabled;

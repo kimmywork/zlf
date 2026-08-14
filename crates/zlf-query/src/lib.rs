@@ -5,9 +5,10 @@ use std::sync::{Arc, RwLock};
 use zlf_core::{Edge, Node, Result, ZlfError};
 use zlf_index::{BM25Index, EventTimeStore, GenerationId, ValidityStore};
 use zlf_prolog::wam::{
-    CompiledRuleArtifact, CompositeFactProvider, GraphAlgorithmProvider, GraphViewProvider,
-    IndexFactProvider, IntrospectionProvider, PredicateRegistry, StorageFactProvider,
-    StorageFactWriter, StorageRuleStore, TableManager, WamRuntime,
+    is_ground, is_reserved, CompiledRuleArtifact, CompositeFactProvider, FactStoreProvider,
+    GraphAlgorithmProvider, GraphViewProvider, IndexFactProvider, IntrospectionProvider,
+    PredicateKey, PredicateRegistry, StorageFactProvider, StorageFactWriter, StorageRuleStore,
+    TableManager, WamRuntime,
 };
 mod bm25_runtime;
 mod bm25_target;
@@ -88,6 +89,21 @@ fn contains_vector_predicate(term: &Term) -> bool {
     }
 }
 
+/// D9: an empty-body RuleDef whose head is a ground unreserved P/3+ term is
+/// a direct logical fact write (JSON/HTTP seam), not a compiled rule.
+fn is_logical_fact_head(head: &Term) -> bool {
+    match head {
+        Term::Compound { name, args } if args.len() >= 3 => {
+            let key = PredicateKey {
+                name: name.clone(),
+                arity: args.len(),
+            };
+            !is_reserved(&key) && is_ground(head)
+        }
+        _ => false,
+    }
+}
+
 pub struct ZlfDatabase {
     storage: Arc<Storage>,
     events: Arc<EventTimeStore>,
@@ -110,7 +126,11 @@ impl ZlfDatabase {
             Query::Goal(term) => self.execute_terms(&[term]),
             Query::Goals(terms) => self.execute_terms(&terms),
             Query::RuleDef(rule) => {
-                self.store_rule(rule)?;
+                if rule.body.is_empty() && is_logical_fact_head(&rule.head) {
+                    self.apply_fact(&rule.head)?;
+                } else {
+                    self.store_rule(rule)?;
+                }
                 Ok(Vec::new())
             }
             Query::Directive(directive) => {
@@ -184,6 +204,7 @@ impl ZlfDatabase {
             });
         }
         let storage_provider = StorageFactProvider::new(self.storage.as_ref());
+        let fact_store_provider = FactStoreProvider::new(self.storage.as_ref());
         let retrieval_provider = retrieval_provider::PreparedRetrievalProvider::new(self);
         let bm25 = self.bm25.read().map_err(lock_error)?.clone();
         let mut index_provider = IndexFactProvider::new().with_bm25(bm25.as_ref());
@@ -203,6 +224,7 @@ impl ZlfDatabase {
         let graph_algo = GraphAlgorithmProvider::new(self.storage.as_ref());
         let provider = CompositeFactProvider::new()
             .with(&storage_provider)
+            .with(&fact_store_provider)
             .with(&index_provider)
             .with(&retrieval_provider)
             .with(&introspection)
@@ -227,9 +249,10 @@ impl ZlfDatabase {
             self.refresh_after_mutation(terms)?;
             self.catch_up_indexes()?;
         }
-        Ok(helpers::dedupe_results(
-            rows.into_iter().map(helpers::solution_to_json).collect(),
-        ))
+        Ok(helpers::dedupe_solutions(rows)
+            .into_iter()
+            .map(helpers::solution_to_json)
+            .collect())
     }
 
     fn reload_rules(&self) -> Result<()> {

@@ -3,7 +3,9 @@ use std::collections::HashMap;
 use crate::parser::Term;
 
 use super::error::{WamError, WamResult};
-use super::fact_lowering::{lower_fact, FactMutation};
+use super::fact_lowering::FactMutation;
+use super::fact_routing::{route_fact_write, RoutedFact};
+use super::fact_store::StorageFactStore;
 use zlf_core::{Edge, Node, Value};
 use zlf_storage::Storage;
 
@@ -17,7 +19,13 @@ impl<'a> StorageFactWriter<'a> {
     }
 
     pub fn apply_fact(&self, fact: &Term) -> WamResult<()> {
-        self.apply_mutation(lower_fact(fact)?)
+        match route_fact_write(fact)? {
+            RoutedFact::Graph(mutation) => self.apply_mutation(mutation),
+            RoutedFact::Logical(_, term) => {
+                StorageFactStore::new(self.storage).put_fact(&term)?;
+                Ok(())
+            }
+        }
     }
 
     pub fn apply_mutation(&self, mutation: FactMutation) -> WamResult<()> {

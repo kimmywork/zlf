@@ -19,8 +19,9 @@ fn storage_writer_persists_node_object_literal_to_database() {
     writer
         .apply_fact(&term("node(alice, [person], { name: \"Alice\", age: 17 })"))
         .unwrap();
+    // R5: property-bearing edges use only the canonical edge/4 form.
     writer
-        .apply_fact(&term("knows(alice, bob, { since: 2020 })"))
+        .apply_fact(&term("edge(alice, knows, bob, { since: 2020 })"))
         .unwrap();
 
     let alice = storage.get_node("alice").unwrap().unwrap();

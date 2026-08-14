@@ -55,8 +55,8 @@ impl WamExecutor {
         }
         if always_succeed {
             let removed_fact = StorageFactWriter::new(storage)
-                .retract_fact(&term)
-                .map(|removed| removed.is_some())
+                .retract_fact_with(&term, true)
+                .map(|removed| removed > 0)
                 .unwrap_or(false);
             let removed_rules = predicate_key(&term)
                 .map(|key| rules.remove_rules_for(&key))
@@ -172,6 +172,7 @@ fn parse_indicator(text: &str) -> Option<PredicateKey> {
     })
 }
 
+#[allow(clippy::too_many_lines)]
 fn predicate_keys(storage: &Storage) -> WamResult<Vec<PredicateKey>> {
     let mut keys = builtin_predicates()
         .into_iter()
@@ -183,6 +184,7 @@ fn predicate_keys(storage: &Storage) -> WamResult<Vec<PredicateKey>> {
             .into_iter()
             .map(|rule| rule.key),
     );
+    keys.extend(crate::wam::fact_store::StorageFactStore::new(storage).predicate_keys()?);
     keys.extend([
         key("node", 1),
         key("label", 2),

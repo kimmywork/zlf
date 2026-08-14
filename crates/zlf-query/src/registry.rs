@@ -47,6 +47,13 @@ pub fn populate_registry(
     for artifact in rules {
         registry.register(artifact.key.clone(), PredicateKind::UserRule);
     }
+    // Register durable logical facts from the general FactStore.
+    for key in zlf_prolog::wam::StorageFactStore::new(storage)
+        .predicate_keys()
+        .map_err(|error| ZlfError::Internal(error.to_string()))?
+    {
+        registry.register(key, PredicateKind::LogicalFact);
+    }
     // Discover shortcuts from compact metadata when available.
     let labels = metadata_values(storage, "label")?;
     let properties = metadata_values(storage, "property")?;

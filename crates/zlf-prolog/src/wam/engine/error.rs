@@ -12,6 +12,10 @@ pub enum WamError {
     UnsupportedTerm(&'static str),
     #[error("fact provider error: {0}")]
     Provider(String),
+    #[error("logical facts must be ground: variables are not durable fact values")]
+    NonGroundFact,
+    #[error("reserved predicate cannot be a logical fact: {name}/{arity}")]
+    ReservedPredicate { name: String, arity: usize },
 }
 
 pub type WamResult<T> = std::result::Result<T, WamError>;

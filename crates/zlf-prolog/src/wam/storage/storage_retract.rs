@@ -1,7 +1,10 @@
 use crate::parser::Term;
 
 use super::error::{WamError, WamResult};
-use super::fact_key::{term_to_delete_pattern, DeletePattern, FactKey};
+use super::fact_key::{DeletePattern, FactKey};
+use super::fact_routing::{route_retract, RetractRoute};
+use super::fact_store::{canonical_identity, StorageFactStore};
+use super::predicate::PredicateKey;
 use super::storage_writer::StorageFactWriter;
 use zlf_storage::Storage;
 
@@ -10,9 +13,27 @@ impl<'a> StorageFactWriter<'a> {
     /// the term was recognized and deleted, or an error if the term
     /// is not a supported fact form.
     pub fn retract_fact(&self, fact: &Term) -> WamResult<Option<FactKey>> {
-        let pattern = term_to_delete_pattern(fact)
-            .ok_or_else(|| WamError::Provider("unsupported retract fact form".to_string()))?;
-        self.retract_pattern(&pattern)
+        match route_retract(fact)? {
+            RetractRoute::Graph(pattern) => self.retract_pattern(&pattern),
+            RetractRoute::Logical(key, term) => {
+                let deleted = StorageFactStore::new(self.storage).delete_fact(&term, false)?;
+                Ok(deleted.first().map(|first| logical_key(&key, first)))
+            }
+        }
+    }
+
+    /// Delete facts matching a pattern. `remove_all` deletes every logical
+    /// match (retractall semantics); graph patterns keep their existing
+    /// per-pattern semantics. Returns the number of deleted records.
+    pub fn retract_fact_with(&self, fact: &Term, remove_all: bool) -> WamResult<usize> {
+        match route_retract(fact)? {
+            RetractRoute::Graph(pattern) => {
+                Ok(usize::from(self.retract_pattern(&pattern)?.is_some()))
+            }
+            RetractRoute::Logical(_, term) => Ok(StorageFactStore::new(self.storage)
+                .delete_fact(&term, remove_all)?
+                .len()),
+        }
     }
 
     /// Delete facts matching a DeletePattern.  Returns the canonical
@@ -120,6 +141,14 @@ impl<'a> StorageRetractWriter<'a> {
     pub fn retract_fact(&self, fact: &Term) -> WamResult<Option<FactKey>> {
         let writer = StorageFactWriter::new(self.storage);
         writer.retract_fact(fact)
+    }
+}
+
+fn logical_key(key: &PredicateKey, first: &Term) -> FactKey {
+    FactKey::Logical {
+        predicate: key.name.clone(),
+        arity: key.arity,
+        identity: canonical_identity(first).unwrap_or_default(),
     }
 }
 

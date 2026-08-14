@@ -85,6 +85,8 @@ pub mod rule_codegen;
 pub mod composite_provider;
 #[path = "providers/fact.rs"]
 pub mod fact_provider;
+#[path = "providers/fact_store_provider.rs"]
+pub mod fact_store_provider;
 #[path = "providers/graph_algorithm.rs"]
 pub mod graph_algorithm_provider;
 #[path = "providers/graph_algorithm_terms.rs"]
@@ -114,6 +116,12 @@ pub mod view_helpers;
 pub mod fact_key;
 #[path = "storage/fact_lowering.rs"]
 pub mod fact_lowering;
+#[path = "storage/fact_match.rs"]
+mod fact_match;
+#[path = "storage/fact_routing.rs"]
+pub mod fact_routing;
+#[path = "storage/fact_store.rs"]
+pub mod fact_store;
 #[path = "storage/rule_store.rs"]
 pub mod rule_store;
 #[path = "storage/storage_retract.rs"]
@@ -150,6 +158,9 @@ pub use fact_key::{
     term_to_delete_pattern, term_to_fact_key, DeletePattern, FactKey, MutationEvent,
 };
 pub use fact_provider::{FactProvider, StaticFactProvider};
+pub use fact_routing::{route_fact_write, route_retract, RetractRoute, RoutedFact};
+pub use fact_store::{is_reserved, StorageFactStore};
+pub use fact_store_provider::FactStoreProvider;
 pub use graph_algorithm_provider::GraphAlgorithmProvider;
 pub use graph_view_provider::GraphViewProvider;
 pub use heap::Heap;
@@ -171,7 +182,7 @@ pub use runtime::WamRuntime;
 pub use storage_provider::StorageFactProvider;
 pub use storage_writer::StorageFactWriter;
 pub use tabling::{
-    NormalizedTerm, PersistedTable, RocksTableBackend, TableAnswer, TableBackend,
+    is_ground, NormalizedTerm, PersistedTable, RocksTableBackend, TableAnswer, TableBackend,
     TableDependencies, TableEntry, TableKey, TableLimits, TableManager, TableMetricsSnapshot,
     TableState, TableStore,
 };

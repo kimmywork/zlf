@@ -143,7 +143,7 @@ pub(crate) fn substitute(term: &Term, bindings: &HashMap<String, Term>) -> Term 
     }
 }
 
-pub(crate) fn is_ground(term: &Term) -> bool {
+pub fn is_ground(term: &Term) -> bool {
     match term {
         Term::Variable(_) => false,
         Term::Compound { args, .. } | Term::List(args) => args.iter().all(is_ground),

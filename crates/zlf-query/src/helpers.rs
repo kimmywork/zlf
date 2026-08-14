@@ -83,11 +83,24 @@ fn term_to_json(term: &Term) -> serde_json::Value {
     }
 }
 
-pub fn dedupe_results(results: Vec<serde_json::Value>) -> Vec<serde_json::Value> {
+/// Deduplicate solutions at the term level, before JSON rendering. The key is
+/// the canonical serialization of the (non-`_`) bindings as `Term`s, so
+/// distinct terms that render to identical JSON (Atom `x` vs String `"x"`)
+/// survive while genuinely duplicate solutions collapse.
+pub fn dedupe_solutions(
+    solutions: Vec<std::collections::HashMap<String, Term>>,
+) -> Vec<std::collections::HashMap<String, Term>> {
     let mut seen = HashSet::new();
-    results
+    solutions
         .into_iter()
-        .filter(|row| seen.insert(serde_json::to_string(row).unwrap_or_default()))
+        .filter(|row| {
+            let bindings: std::collections::BTreeMap<_, _> = row
+                .iter()
+                .filter(|(name, _)| name.as_str() != "_")
+                .map(|(name, term)| (name.clone(), term.clone()))
+                .collect();
+            seen.insert(serde_json::to_string(&bindings).unwrap_or_default())
+        })
         .collect()
 }
 

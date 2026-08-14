@@ -108,6 +108,31 @@ fn compiler_rejects_non_ground_and_incremental_property_facts() {
 }
 
 #[test]
+fn compiler_rejects_logical_facts() {
+    // Offline bulk packs are graph-only in this increment: unreserved P/3+
+    // logical facts fail loudly instead of being silently reified as edges.
+    let temp = tempdir().unwrap();
+    let facts = temp.path().join("logical.pl");
+    fs::write(&facts, "impart(zlf, katurupi, tongtong).\n").unwrap();
+    assert!(compile_fact_files(
+        &[facts],
+        &temp.path().join("logical-pack"),
+        &BulkCompileOptions::default(),
+    )
+    .is_err());
+
+    // The former P/3 edge shortcut with props is also no longer an edge write.
+    let shortcut = temp.path().join("shortcut.pl");
+    fs::write(&shortcut, "knows(alice, bob, { since: 2024 }).\n").unwrap();
+    assert!(compile_fact_files(
+        &[shortcut],
+        &temp.path().join("shortcut-pack"),
+        &BulkCompileOptions::default(),
+    )
+    .is_err());
+}
+
+#[test]
 fn loader_rejects_corrupted_records_before_writing() {
     let temp = tempdir().unwrap();
     let facts = temp.path().join("facts.pl");

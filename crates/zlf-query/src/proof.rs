@@ -2,8 +2,9 @@ use std::sync::Arc;
 
 use zlf_core::{Result, ZlfError};
 use zlf_prolog::wam::{
-    CompiledRuleArtifact, CompositeFactProvider, GraphAlgorithmProvider, GraphViewProvider,
-    IndexFactProvider, IntrospectionProvider, ProofAnswer, StorageFactProvider, WamRuntime,
+    CompiledRuleArtifact, CompositeFactProvider, FactStoreProvider, GraphAlgorithmProvider,
+    GraphViewProvider, IndexFactProvider, IntrospectionProvider, ProofAnswer, StorageFactProvider,
+    WamRuntime,
 };
 use zlf_prolog::{PrologParser, Query, Term};
 
@@ -15,7 +16,11 @@ impl ZlfDatabase {
             Query::Goal(term) => self.execute_terms_with_proof(&[term]),
             Query::Goals(terms) => self.execute_terms_with_proof(&terms),
             Query::RuleDef(rule) => {
-                self.store_rule(rule)?;
+                if rule.body.is_empty() && super::is_logical_fact_head(&rule.head) {
+                    self.apply_fact(&rule.head)?;
+                } else {
+                    self.store_rule(rule)?;
+                }
                 Ok(Vec::new())
             }
             Query::Directive(directive) => {
@@ -34,6 +39,7 @@ impl ZlfDatabase {
             });
         }
         let storage_provider = StorageFactProvider::new(self.storage.as_ref());
+        let fact_store_provider = FactStoreProvider::new(self.storage.as_ref());
         let retrieval_provider = crate::retrieval_provider::PreparedRetrievalProvider::new(self);
         let bm25 = self.bm25.read().map_err(lock_error)?.clone();
         let mut index_provider = IndexFactProvider::new().with_bm25(bm25.as_ref());
@@ -53,6 +59,7 @@ impl ZlfDatabase {
         let graph_algo = GraphAlgorithmProvider::new(self.storage.as_ref());
         let provider = CompositeFactProvider::new()
             .with(&storage_provider)
+            .with(&fact_store_provider)
             .with(&index_provider)
             .with(&retrieval_provider)
             .with(&introspection)

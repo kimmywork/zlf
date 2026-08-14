@@ -1,4 +1,5 @@
 use crate::parser::Term;
+use crate::wam::tabling::is_ground;
 use serde::{Deserialize, Serialize};
 
 use super::predicate::PredicateKey;
@@ -22,6 +23,11 @@ pub enum FactKey {
         source: String,
         edge_type: String,
         target: String,
+    },
+    Logical {
+        predicate: String,
+        arity: usize,
+        identity: String,
     },
     Rule {
         predicate: String,
@@ -90,12 +96,23 @@ pub fn term_to_fact_key(term: &Term) -> Option<FactKey> {
                 target: a(target)?,
             })
         }
-        (name, [source, target, _]) => {
-            // Edge type shortcut with props: EdgeType(Source, Target, Props)
-            Some(FactKey::Edge {
-                source: a(source)?,
-                edge_type: name.to_string(),
-                target: a(target)?,
+        (name, args) if args.len() >= 3 && args.iter().all(is_ground) => {
+            // Unreserved ground P/3+ logical fact. Identity must match the
+            // write-time identity exactly (shared canonical_identity), so
+            // fact-level table invalidation never goes stale. Non-ground
+            // patterns and reserved predicates fall through to None and rely
+            // on predicate-level invalidation instead.
+            let key = PredicateKey {
+                name: name.to_string(),
+                arity: args.len(),
+            };
+            if super::fact_store::is_reserved(&key) {
+                return None;
+            }
+            Some(FactKey::Logical {
+                predicate: key.name,
+                arity: key.arity,
+                identity: super::fact_store::canonical_identity(term).ok()?,
             })
         }
         _ => None,

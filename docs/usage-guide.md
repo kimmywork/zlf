@@ -166,6 +166,31 @@ prop_name(alice, Name).    % property shortcut
 
 Writing `Label(Id)` to an existing node merges the label and preserves existing properties.
 
+### General logical facts (FactStore)
+
+Unreserved ground facts with arity three or greater are durable logical facts in the general FactStore. Routing is purely syntactic and never depends on database content:
+
+| Form | Owner | Meaning |
+|---|---|---|
+| `node(...)`, `label(...)`, `property(...)`, `edge(...)` | graph storage | canonical node/label/property/edge contracts |
+| unreserved `P/1` | graph storage | label shortcut |
+| unreserved `P/2` | graph storage | edge-type shortcut |
+| unreserved ground `P/3+` | FactStore | first-class logical fact |
+
+```prolog
+impart(zlf, katurupi, tongtong).
+? impart(zlf, From, To).
+? retract(impart(zlf, katurupi, tongtong)).
+? retractall(impart(zlf, _, _)).
+```
+
+- Facts are keyed by a canonical identity of the full ordered term tree: re-applying an identical fact is a no-op, and `a(b, b, d).` and `a(b, d, b).` are distinct facts. `a("x", y, z).` and `a(x, y, z).` are distinct, as are `a(1, y, z).` and `a(1.0, y, z).`
+- Non-ground facts are rejected: variables are not durable fact values.
+- `asserta/1` and `assertz/1` store logical facts by identity with no clause-order guarantee; iteration order is canonical key order.
+- `retract/1` removes the first matching fact (predicate-scoped, wildcards allowed with consistent variables); `retractall/1` removes every match.
+- Writing a logical fact whose `(name, arity)` collides with a builtin/index/graph predicate (e.g. `bm25/3`, `append/3`, `functor/3`, `call/3..8`, `edge_id/4`) or with a canonical graph name at arity >= 3 (e.g. `node/4`) is rejected with a clear error.
+- Property-bearing edges use only the canonical form `edge(alice, knows, bob, { since: 2024 }).` The former shortcut `knows(alice, bob, { since: 2024 }).` is now a logical fact and never creates a graph edge.
+
 ### Index predicates
 
 ```prolog
