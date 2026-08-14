@@ -143,6 +143,17 @@ fn nested_table_facts(
             facts.push(substitute(goal, &row));
         }
     }
+    // S1: negated lower-stratum tabled goals must be completed before the
+    // negating rule can answer. The store-level stratification guarantee
+    // makes completion terminate; a table already Evaluating/Failed (left
+    // behind by a prior interrupted run) errors instead of answering.
+    for goal in super::negation::negated_tabled_goals(runtime, &rule.body, &recursive_component) {
+        super::negation::ensure_completable(runtime, &goal)?;
+        let rows = evaluate_tabled(runtime, &goal, provider, storage)?;
+        for row in rows {
+            facts.push(substitute(&goal, &row));
+        }
+    }
     Ok(facts)
 }
 
@@ -190,7 +201,7 @@ fn tabled_rules(runtime: &WamRuntime, query: &Term) -> WamResult<Vec<PrologRule>
             .filter_map(|artifact| select_rule(&artifact.source)),
     );
     if rules.is_empty() {
-        Err(table_error("tabled predicate has no rules"))
+        Err(super::table_error("tabled predicate has no rules"))
     } else {
         Ok(rules)
     }
@@ -198,7 +209,6 @@ fn tabled_rules(runtime: &WamRuntime, query: &Term) -> WamResult<Vec<PrologRule>
 
 fn validate_rules(rules: &[PrologRule]) -> WamResult<()> {
     const UNSUPPORTED: &[&str] = &[
-        "\\+",
         "asserta",
         "assertz",
         "retract",
@@ -213,7 +223,7 @@ fn validate_rules(rules: &[PrologRule]) -> WamResult<()> {
         .flat_map(|rule| &rule.body)
         .any(|goal| predicate_key(goal).is_some_and(|key| UNSUPPORTED.contains(&key.name.as_str())))
     {
-        Err(table_error(
+        Err(super::table_error(
             "unsupported control or mutation in tabled predicate",
         ))
     } else {
@@ -283,8 +293,4 @@ fn cached_rows(
             })
             .collect(),
     ))
-}
-
-fn table_error(message: &str) -> WamError {
-    WamError::Provider(format!("tabling: {message}"))
 }

@@ -8,7 +8,7 @@ use super::executor::WamExecutor;
 use super::fact_provider::FactProvider;
 use super::predicate::predicate_key;
 use super::program_codegen::compile_query_program_with_rule_artifacts;
-use super::proof::ProofAnswer;
+use super::proof::{ProofAnswer, ProofClause, ProofKind, ProofNode, ProofTree};
 use super::rule_store::CompiledRuleArtifact;
 use super::stdlib_rules::core_library_rules;
 use super::tabling::{evaluate_tabled, TableKey, TableManager, TableState};
@@ -108,6 +108,9 @@ impl WamRuntime {
         query: &Term,
         provider: &dyn FactProvider,
     ) -> WamResult<Vec<ProofAnswer>> {
+        if predicate_key(query).is_some_and(|key| self.is_tabled(&key)) {
+            return self.tabled_answers_with_shallow_proof(query, provider, None);
+        }
         self.query_all_with_facts_and_proof(query, self.facts.clone(), Some(provider), None)
     }
 
@@ -117,6 +120,9 @@ impl WamRuntime {
         provider: &dyn FactProvider,
         storage: &Storage,
     ) -> WamResult<Vec<ProofAnswer>> {
+        if predicate_key(query).is_some_and(|key| self.is_tabled(&key)) {
+            return self.tabled_answers_with_shallow_proof(query, provider, Some(storage));
+        }
         self.query_all_with_facts_and_proof(
             query,
             self.facts.clone(),
@@ -190,6 +196,83 @@ impl WamRuntime {
             })
             .collect())
     }
+
+    /// Proof-mode answers for top-level tabled queries: evaluate through the
+    /// table manager and attach a shallow `Table` proof node per answer.
+    /// Deep per-derivation provenance inside the fixpoint is deferred
+    /// (S3/S8 follow-up); nested tabled goals in non-tabled proof queries
+    /// remain outside this path.
+    fn tabled_answers_with_shallow_proof(
+        &self,
+        query: &Term,
+        provider: &dyn FactProvider,
+        storage: Option<&Storage>,
+    ) -> WamResult<Vec<ProofAnswer>> {
+        let rows = evaluate_tabled(self, query, provider, storage)?;
+        let variables = query_variables_in_order(query);
+        let clause = predicate_key(query).map(|predicate| ProofClause {
+            id: format!("table:{}/{}", predicate.name, predicate.arity),
+            predicate,
+            kind: ProofKind::Table,
+        });
+        Ok(rows
+            .into_iter()
+            .map(|row| {
+                let proof = ProofTree {
+                    nodes: clause
+                        .as_ref()
+                        .map(|clause| shallow_table_nodes(clause, &row, &variables))
+                        .unwrap_or_default(),
+                };
+                ProofAnswer {
+                    bindings: row,
+                    proof,
+                }
+            })
+            .collect())
+    }
+}
+
+fn shallow_table_nodes(
+    clause: &ProofClause,
+    row: &HashMap<String, Term>,
+    variables: &[String],
+) -> Vec<ProofNode> {
+    let substitutions = variables
+        .iter()
+        .filter_map(|name| row.get(name).cloned())
+        .collect();
+    vec![ProofNode {
+        clause: clause.clone(),
+        parent: None,
+        substitutions,
+    }]
+}
+
+fn query_variables_in_order(query: &Term) -> Vec<String> {
+    fn collect(term: &Term, seen: &mut Vec<String>) {
+        match term {
+            Term::Variable(name) => {
+                if !seen.iter().any(|existing| existing == name) {
+                    seen.push(name.clone());
+                }
+            }
+            Term::Compound { args, .. } | Term::List(args) => {
+                for arg in args {
+                    collect(arg, seen);
+                }
+            }
+            Term::Object(entries) => {
+                for (_, value) in entries {
+                    collect(value, seen);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut seen = Vec::new();
+    collect(query, &mut seen);
+    seen.into_iter().filter(|name| name != "_").collect()
 }
 
 fn sorted_bindings(bindings: HashMap<String, usize>) -> Vec<(String, usize)> {

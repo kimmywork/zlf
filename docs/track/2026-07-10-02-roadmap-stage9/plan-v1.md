@@ -16,7 +16,7 @@ This is a parent plan, not authorization to implement every optional module. Ope
 
 ## S0 — Baseline and contracts
 
-**Status:** pending
+**Status:** done — child track `2026-07-15-04-s0-baselines-and-contracts/` (delivery record written)
 
 - Curate positive/negative recursion and mode-analysis corpora.
 - Add long-running memory/performance harness and machine-readable report schema.
@@ -27,7 +27,7 @@ This is a parent plan, not authorization to implement every optional module. Ope
 
 ## S1 — Stratified negation
 
-**Status:** planned
+**Status:** done — child track `2026-07-15-05-s1-stratified-negation/` (delivery record written)
 
 - Persist signed rule dependencies.
 - Compute SCCs, strata, and negative-cycle diagnostics.

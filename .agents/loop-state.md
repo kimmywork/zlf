@@ -2,41 +2,33 @@
 
 **Updated:** 2026-07-15
 **Autonomy:** full
-**Current phase:** delivered (general-fact-store)
+**Current phase:** delivered (roadmap-stage9 S0/S1)
 
 ## Active Track
 
-`docs/track/2026-07-15-03-general-fact-store/` — **DELIVERED** (`delivery-record-v1.md`, final status: delivered).
+`docs/track/2026-07-10-02-roadmap-stage9/` — parent track, status `in_progress`. Immediate scope delivered: **S0** (`2026-07-15-04-s0-baselines-and-contracts/`, delivery record written) and **S1** (`2026-07-15-05-s1-stratified-negation/`, delivery record written). S2–S11 remain planned/optional until their own child tracks are approved.
 
-Goal: add a durable `FactStore` for ground Prolog facts that cannot be represented as the existing graph shortcuts, while preserving the graph-native meaning of unary labels and binary relationships.
+Goal: turn the deferred Stage 9 and the still-relevant parts of the WAM enhancement roadmap into an evidence-gated program of optional logic modules and long-running runtime improvements without destabilizing the delivered WAM/storage/tabling path.
 
 Primary source:
 
-- `docs/track/2026-07-15-03-general-fact-store/requirements-v1.md`
+- `docs/track/2026-07-10-02-roadmap-stage9/requirements-v1.md` (R1–R11), `scope-map.md`, `plan-v1.md` (S0–S11), `solution-design-v1.md` (A–H)
 
-## Paused Track
+## Postponed Tracks
 
-`docs/track/2026-07-15-01-code-indexing/` — solution design was ready; this is the next track to resume.
+- `docs/track/2026-07-15-01-code-indexing/` — **postponed by user decision** (2026-07-15). Solution design was ready; resume when new work starts.
 
-## Delivery Topology (general-fact-store)
+## Delivered Baseline (relevant)
 
-| Stage | Status | Responsibility |
-|---|---|---|
-| solution-design | done | canonical term identity encoding, RocksDB key layout, write/read/retract routing, provider wiring, invalidation, introspection |
-| implementation | done | FactStore storage + provider + routing + tests |
-| delivery-acceptance | done | all 7 acceptance criteria verified; full workspace gates green; delivery record written |
+- `2026-07-15-03-general-fact-store` — delivered (durable P/3+ FactStore).
+- `zlf-kernel-enhancements` — Stages 0–8 delivered.
+- `2026-07-10-01-ncbi-taxonomy-scale` — delivered (workload/oracle infrastructure for S2–S4).
+- `2026-07-10-02-roadmap-stage9` S0 — capabilities convention, corpora, stress harness + report schema, disabled-feature baseline, proof-over-tabling (top-level, shallow `Table` proof nodes).
+- `2026-07-10-02-roadmap-stage9` S1 — signed dependencies, SCC/strata, atomic rejection + diagnostics, paired strat metadata, `analyze_rules`, tabled negation with completion gate; rule syntax fallback enables `\+`/`;`/`->` in stored rules.
 
 ## Next Action
 
-None for the general-fact-store track. Resume `docs/track/2026-07-15-01-code-indexing/` (solution design ready) when starting new work.
-
-## Deferred / Non-goals (general-fact-store)
-
-- Arbitrary logical `P/0`, `P/1`, or `P/2` facts.
-- A second Prolog evaluator, an AST-rule runtime, or runtime-only fact storage.
-- Automatic reification of every fact as user-visible graph nodes/edges.
-- BM25, vector, temporal, or graph traversal indexes over `FactStore` terms.
-- Declared predicate properties (separate future track).
+S2 (modes/cursors) or any other slice requires its own child track (requirements → design review → implementation). Evidence from S0 (baseline + harness) and the NCBI stress suite is available as its input.
 
 ## Follow-ups (from delivery record)
 

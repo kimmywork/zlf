@@ -13,6 +13,9 @@ use zlf_core::{Result, ZlfError};
 #[grammar = "prolog.pest"]
 pub struct PrologParser;
 
+// Rule parsing lives in parser_rule.rs (size policy).
+mod parser_rule;
+
 pub use crate::parser_ast::{Fact, PrologRule, Query, Term};
 
 impl PrologParser {
@@ -55,49 +58,6 @@ impl PrologParser {
             })
         } else {
             Err(ZlfError::SyntaxError(0, "Invalid fact format".to_string()))
-        }
-    }
-
-    #[allow(clippy::too_many_lines)]
-    pub fn parse_rule(input: &str) -> Result<PrologRule> {
-        let pairs = PrologParser::parse(Rule::rule, input)
-            .map_err(|e| ZlfError::SyntaxError(0, e.to_string()))?;
-
-        let mut head = None;
-        let mut body = Vec::new();
-
-        for pair in pairs {
-            match pair.as_rule() {
-                Rule::rule => {
-                    for inner in pair.into_inner() {
-                        match inner.as_rule() {
-                            Rule::term => {
-                                if head.is_none() {
-                                    head = Some(Self::build_term(vec![inner])?);
-                                }
-                            }
-                            Rule::body => {
-                                // Parse body terms
-                                for body_inner in inner.into_inner() {
-                                    match body_inner.as_rule() {
-                                        Rule::term => {
-                                            body.push(Self::build_term(vec![body_inner])?);
-                                        }
-                                        _ => {}
-                                    }
-                                }
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
-
-        match head {
-            Some(h) => Ok(PrologRule { head: h, body }),
-            None => Err(ZlfError::SyntaxError(0, "Invalid rule format".to_string())),
         }
     }
 

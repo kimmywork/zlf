@@ -10,7 +10,9 @@ use super::instruction::Instruction;
 use super::predicate::{compound_args, predicate_key, PredicateKey};
 use super::program::WamProgram;
 use super::proof::{rule_clause_with_id, stable_rule_id};
-use zlf_storage::Storage;
+use super::strata::{analyze_with_candidate, strat_error, strat_rule_key};
+use super::stratification::extract_signed_dependencies;
+use zlf_storage::{RawMutation, Storage};
 
 const PREFIX: &str = "rule:";
 
@@ -65,9 +67,25 @@ impl<'a> StorageRuleStore<'a> {
     }
 
     pub fn add_compiled_rule(&self, artifact: &CompiledRuleArtifact) -> WamResult<String> {
+        // S1 stratification enforcement: reject non-stratified artifacts
+        // atomically — nothing is written when the combined store would
+        // contain a negative cycle.
+        let existing = self.all_rules()?;
+        let report = analyze_with_candidate(&existing, artifact)?;
+        if let Some(error) = strat_error(&report) {
+            return Err(error);
+        }
         let key = rule_key(&artifact.key);
         let data = bincode::serialize(artifact).map_err(provider_error)?;
-        self.storage.put_raw(&key, &data).map_err(provider_error)?;
+        let dependencies = extract_signed_dependencies(&artifact.source)?;
+        let strat_data = bincode::serialize(&dependencies).map_err(provider_error)?;
+        let strat_key = strat_rule_key(&key);
+        self.storage
+            .write_raw_batch(&[
+                RawMutation::Put(key.clone().into_bytes(), data),
+                RawMutation::Put(strat_key.into_bytes(), strat_data),
+            ])
+            .map_err(provider_error)?;
         Ok(key)
     }
 
@@ -100,9 +118,7 @@ impl<'a> StorageRuleStore<'a> {
             let artifact: CompiledRuleArtifact =
                 bincode::deserialize(&value).map_err(provider_error)?;
             if artifact.source == *rule {
-                self.storage
-                    .delete_raw(&storage_key)
-                    .map_err(provider_error)?;
+                self.delete_rule_pair(&storage_key)?;
                 removed += 1;
                 if !remove_all {
                     break;
@@ -118,11 +134,21 @@ impl<'a> StorageRuleStore<'a> {
             .scan_prefix(&rule_prefix(key))
             .map_err(provider_error)?;
         for (storage_key, _) in &entries {
-            self.storage
-                .delete_raw(storage_key)
-                .map_err(provider_error)?;
+            self.delete_rule_pair(storage_key)?;
         }
         Ok(entries.len())
+    }
+
+    /// Delete a rule record and its paired stratification record in one
+    /// atomic batch. Deleting a strat record that never existed is a no-op,
+    /// so pre-S1 databases remove cleanly too.
+    fn delete_rule_pair(&self, storage_key: &str) -> WamResult<()> {
+        self.storage
+            .write_raw_batch(&[
+                RawMutation::Delete(storage_key.as_bytes().to_vec()),
+                RawMutation::Delete(strat_rule_key(storage_key).into_bytes()),
+            ])
+            .map_err(provider_error)
     }
 }
 

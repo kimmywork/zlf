@@ -15,6 +15,10 @@ pub enum ProofKind {
     Rule,
     Builtin,
     Index,
+    /// Shallow proof node for answers produced by tabled evaluation.
+    /// Deep per-derivation provenance inside the fixpoint is deferred
+    /// (S3/S8 follow-up).
+    Table,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

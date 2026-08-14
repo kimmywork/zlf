@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use tempfile::tempdir;
 use zlf_prolog::wam::{
-    FactKey, PredicateKey, RocksTableBackend, StorageFactProvider, StorageFactWriter, TableLimits,
-    TableManager, WamRuntime,
+    FactKey, PredicateKey, ProofKind, RocksTableBackend, StorageFactProvider, StorageFactWriter,
+    TableLimits, TableManager, WamRuntime,
 };
 use zlf_prolog::{PrologParser, Term};
 use zlf_storage::Storage;
@@ -105,6 +105,29 @@ fn persistent_tables_become_stale_and_recompute_after_invalidation() {
     );
     assert_eq!(restarted_manager.metrics().persistent_hits, 0);
     assert_eq!(restarted_manager.metrics().tables_completed, 1);
+}
+
+#[test]
+fn proof_mode_answers_tabled_queries_with_table_nodes() {
+    let temp = tempdir().unwrap();
+    let storage = Arc::new(Storage::open(temp.path().join("db")).unwrap());
+    let manager = manager(&storage);
+    let runtime = runtime(Arc::clone(&manager));
+    let provider = StorageFactProvider::new(&storage);
+
+    let answers = runtime
+        .query_all_with_provider_and_storage_with_proof(
+            &term("reachable(a, X)"),
+            &provider,
+            &storage,
+        )
+        .unwrap();
+    assert_eq!(answers.len(), 3);
+    for answer in &answers {
+        assert_eq!(answer.proof.nodes.len(), 1);
+        assert_eq!(answer.proof.nodes[0].clause.kind, ProofKind::Table);
+        assert_eq!(answer.proof.nodes[0].clause.predicate.name, "reachable");
+    }
 }
 
 fn write_edges(storage: &Storage, edges: &[&str]) {

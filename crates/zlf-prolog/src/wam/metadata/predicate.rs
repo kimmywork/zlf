@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::parser::Term;
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct PredicateKey {
     pub name: String,
     pub arity: usize,

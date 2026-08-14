@@ -37,6 +37,13 @@
 
 S1–S4 are production-foundation candidates. S5–S10 are independently approved optional modules and need not all ship for the parent track to produce value.
 
+## Child tracks
+
+| Stage ID | Status | Scope |
+|---|---|---|
+| `2026-07-15-04-s0-baselines-and-contracts/` | done | feature-availability convention, corpora, harness + report schema, disabled-feature baselines |
+| `2026-07-15-05-s1-stratified-negation/` | done | signed dependencies, SCC/strata, atomic rejection + diagnostics, tabled negation with completion gate |
+
 ## Dependency map
 
 ```text

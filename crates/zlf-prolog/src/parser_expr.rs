@@ -13,12 +13,19 @@ pub fn parse_query_terms(input: &str) -> Result<Option<Vec<Term>>> {
         return Ok(None);
     }
     let body = &trimmed[1..trimmed.len() - 1];
+    Ok(Some(parse_body_terms(body)?))
+}
+
+/// Parse a comma-separated goal body through the expression parser, which
+/// supports `\+`, `;`, `->`, parens, and word operators that the pest rule
+/// grammar does not.
+pub(crate) fn parse_body_terms(body: &str) -> Result<Vec<Term>> {
     let parts = split_top_level(body, ',')?;
     let mut terms = Vec::new();
     for part in parts {
         terms.push(parse_term_expr(&part)?);
     }
-    Ok(Some(terms))
+    Ok(terms)
 }
 
 #[allow(clippy::too_many_lines)]

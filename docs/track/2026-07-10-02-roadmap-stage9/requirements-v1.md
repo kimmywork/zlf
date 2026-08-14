@@ -1,5 +1,5 @@
 ---
-status: pending
+status: in_progress
 scope_type: parent
 created: 2026-07-10
 version: 1

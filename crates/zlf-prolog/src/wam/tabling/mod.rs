@@ -5,6 +5,7 @@ mod external_table;
 mod fixpoint;
 mod key;
 mod manager;
+mod negation;
 mod reverse;
 mod scc;
 mod store;
@@ -18,3 +19,6 @@ pub use store::{TableAnswer, TableDependencies, TableEntry, TableLimits, TableSt
 pub use terms::is_ground;
 
 pub(crate) use evaluator::evaluate_tabled;
+pub(crate) fn table_error(message: &str) -> crate::wam::WamError {
+    crate::wam::WamError::Provider(format!("tabling: {message}"))
+}

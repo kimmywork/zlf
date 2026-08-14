@@ -9,16 +9,22 @@ use super::predicate_registry::{PredicateKind, PredicateRegistry};
 use super::rule_store::CompiledRuleArtifact;
 
 /// A FactProvider that materializes introspection predicates
-/// (predicate/3, builtin_predicate/3, rule/3, rule_depends_on/2)
-/// from a PredicateRegistry and RuleDependencyGraph.
+/// (predicate/3, builtin_predicate/3, rule/3, rule_depends_on/2,
+/// capability/1) from a PredicateRegistry, RuleDependencyGraph, and the
+/// database's enabled capability names.
 pub struct IntrospectionProvider {
     registry: PredicateRegistry,
     dependency_graph: RuleDependencyGraph,
     rule_sources: Vec<(PredicateKey, String)>,
+    capabilities: Vec<String>,
 }
 
 impl IntrospectionProvider {
-    pub fn new(registry: PredicateRegistry, rules: &[CompiledRuleArtifact]) -> Self {
+    pub fn new(
+        registry: PredicateRegistry,
+        rules: &[CompiledRuleArtifact],
+        capabilities: &[String],
+    ) -> Self {
         Self {
             registry,
             dependency_graph: RuleDependencyGraph::from_rules(rules),
@@ -26,6 +32,7 @@ impl IntrospectionProvider {
                 .iter()
                 .map(|rule| (rule.key.clone(), rule_to_source(&rule.source)))
                 .collect(),
+            capabilities: capabilities.to_vec(),
         }
     }
 }
@@ -37,6 +44,7 @@ impl FactProvider for IntrospectionProvider {
             ("builtin_predicate", 3) => Ok(self.builtin_facts()),
             ("rule", 3) => Ok(self.rule_facts()),
             ("rule_depends_on", 2) => Ok(self.rule_depends_facts()),
+            ("capability", 1) => Ok(self.capability_facts()),
             _ => Ok(Vec::new()),
         }
     }
@@ -47,7 +55,8 @@ impl FactProvider for IntrospectionProvider {
                 ("predicate", 3)
                 | ("builtin_predicate", 3)
                 | ("rule", 3)
-                | ("rule_depends_on", 2) => {
+                | ("rule_depends_on", 2)
+                | ("capability", 1) => {
                     return self.facts_for(&PredicateKey {
                         name: name.clone(),
                         arity: args.len(),
@@ -61,6 +70,13 @@ impl FactProvider for IntrospectionProvider {
 }
 
 impl IntrospectionProvider {
+    fn capability_facts(&self) -> Vec<Term> {
+        self.capabilities
+            .iter()
+            .map(|name| compound_term("capability", vec![atom(name)]))
+            .collect()
+    }
+
     fn predicate_facts(&self) -> Vec<Term> {
         self.registry
             .all()

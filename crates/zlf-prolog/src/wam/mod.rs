@@ -128,6 +128,10 @@ pub mod rule_store;
 pub mod storage_retract;
 #[path = "storage/storage_writer.rs"]
 pub mod storage_writer;
+#[path = "storage/strata.rs"]
+pub mod strata;
+#[path = "storage/stratification.rs"]
+pub mod stratification;
 
 #[path = "metadata/dependency_graph.rs"]
 pub mod dependency_graph;
@@ -181,6 +185,10 @@ pub use rule_store::{CompiledRuleArtifact, StorageRuleStore};
 pub use runtime::WamRuntime;
 pub use storage_provider::StorageFactProvider;
 pub use storage_writer::StorageFactWriter;
+pub use strata::{
+    analyze, analyze_with_candidate, strat_rule_key, NegativeCycle, StratificationReport,
+};
+pub use stratification::{extract_signed_dependencies, Polarity, SignedDependency};
 pub use tabling::{
     is_ground, NormalizedTerm, PersistedTable, RocksTableBackend, TableAnswer, TableBackend,
     TableDependencies, TableEntry, TableKey, TableLimits, TableManager, TableMetricsSnapshot,

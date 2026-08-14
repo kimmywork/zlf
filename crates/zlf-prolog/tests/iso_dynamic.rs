@@ -81,7 +81,7 @@ fn current_predicate_enumerates_through_registry_rules() {
     let mut registry = PredicateRegistry::new();
     registry.register(key("custom", 2), PredicateKind::UserRule);
     let rules = Vec::<CompiledRuleArtifact>::new();
-    let introspection = IntrospectionProvider::new(registry, &rules);
+    let introspection = IntrospectionProvider::new(registry, &rules, &[]);
     let provider = CompositeFactProvider::new().with(&introspection);
     let rows = WamRuntime::new(64)
         .query_all_with_provider_and_storage(

@@ -1,0 +1,22 @@
+{
+  "answers": 30,
+  "commit": "dcfd5f8",
+  "dataset": "s0-chain-30",
+  "fallback_counts": {
+    "reachable/2": 0
+  },
+  "limits": {
+    "answers": 0,
+    "tables": 0
+  },
+  "peak_rss_kib": 23184,
+  "proof_nodes": 30,
+  "provider_answers": 30,
+  "schema_version": 1,
+  "table_metrics": {
+    "evictions": 0,
+    "persistent_hits": 0,
+    "tables_completed": 1
+  },
+  "wall_time_ms": 19
+}

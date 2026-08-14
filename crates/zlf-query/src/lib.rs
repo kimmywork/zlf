@@ -12,6 +12,7 @@ use zlf_prolog::wam::{
 };
 mod bm25_runtime;
 mod bm25_target;
+mod capabilities;
 mod coordinator;
 mod coordinator_store;
 mod database_open;
@@ -48,6 +49,7 @@ mod vector_runtime;
 mod vector_strategy;
 
 pub use bm25_target::Bm25IndexTarget;
+pub use capabilities::Capability;
 pub use coordinator::{
     CoordinatorConfig, DurableIndexJob, IndexCoordinator, IndexJobState, IndexTarget,
     TargetApplyError, TargetProgress,
@@ -149,6 +151,15 @@ impl ZlfDatabase {
         self.catch_up_indexes()
     }
 
+    /// S1: stratification analysis over the current rule store (read-only).
+    /// Returns the strata assignment and any negative-cycle violations.
+    pub fn analyze_rules(&self) -> Result<zlf_prolog::wam::StratificationReport> {
+        let rules = StorageRuleStore::new(self.storage.as_ref())
+            .all_rules()
+            .map_err(|error| ZlfError::Internal(error.to_string()))?;
+        zlf_prolog::wam::analyze(&rules).map_err(|error| ZlfError::Internal(error.to_string()))
+    }
+
     pub fn store_rule(&self, rule: PrologRule) -> Result<()> {
         let artifact =
             CompiledRuleArtifact::compile(&rule).map_err(|e| ZlfError::Internal(e.to_string()))?;
@@ -219,7 +230,7 @@ impl ZlfDatabase {
         );
         let reg = self.registry.read().map_err(lock_error)?.clone();
         let rules = self.rules.read().map_err(lock_error)?.clone();
-        let introspection = IntrospectionProvider::new(reg, &rules);
+        let introspection = IntrospectionProvider::new(reg, &rules, &self.capability_names()?);
         let graph_view = GraphViewProvider::new(self.storage.as_ref());
         let graph_algo = GraphAlgorithmProvider::new(self.storage.as_ref());
         let provider = CompositeFactProvider::new()

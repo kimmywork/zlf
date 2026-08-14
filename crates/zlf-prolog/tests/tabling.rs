@@ -106,14 +106,28 @@ fn mutually_recursive_tabled_predicates_complete_as_one_component() {
 }
 
 #[test]
-fn unsupported_negative_tabled_rules_are_rejected() {
+fn negated_tabled_rules_are_supported_after_s1() {
+    // S1 lifted the old `\+` rejection: negated lower-stratum tabled goals
+    // are completed before the negating rule answers.
     let mut runtime = WamRuntime::new(32);
+    runtime.add_rule(zlf_prolog::PrologRule {
+        head: compound("blocked", vec![var("X")]),
+        body: vec![
+            compound("seed", vec![atom("a")]),
+            compound("=", vec![var("X"), atom("a")]),
+        ],
+    });
     runtime.add_rule(zlf_prolog::PrologRule {
         head: compound("unsafe", vec![var("X")]),
         body: vec![compound("\\+", vec![compound("blocked", vec![var("X")])])],
     });
+    runtime.add_fact(compound("seed", vec![atom("a")]));
+    runtime.declare_tabled(key("blocked", 1));
     runtime.declare_tabled(key("unsafe", 1));
-    assert!(runtime.query_all(&term("unsafe(X)")).is_err());
+    let rows = runtime.query_all(&term("unsafe(a)")).unwrap();
+    assert!(rows.is_empty());
+    let rows = runtime.query_all(&term("unsafe(b)")).unwrap();
+    assert_eq!(rows.len(), 1);
 }
 
 fn cyclic_runtime() -> WamRuntime {
