@@ -30,6 +30,7 @@ mod index_facade;
 mod index_wait;
 mod manifest_store;
 mod model_profile_store;
+mod modes;
 mod mutation;
 mod profile_store;
 mod proof;
@@ -58,7 +59,7 @@ pub use embedding_job_store::EmbeddingJobStore;
 pub use embedding_worker_v2::{
     BatchEmbeddingProvider, DurableEmbeddingWorker, EmbeddingProviderFailure,
 };
-pub use explain::{AccessPath, ArgumentMode, PlannedGoal, QueryPlan};
+pub use explain::{AccessPath, PlannedGoal, QueryPlan};
 pub use fake_index_target::{FakeFailureMode, FakeIndexTarget};
 pub use generation_manager::GenerationManager;
 pub use index_wait::wait_for_indexes;
@@ -230,7 +231,9 @@ impl ZlfDatabase {
         );
         let reg = self.registry.read().map_err(lock_error)?.clone();
         let rules = self.rules.read().map_err(lock_error)?.clone();
-        let introspection = IntrospectionProvider::new(reg, &rules, &self.capability_names()?);
+        let modes = crate::modes::combined_modes(self.storage.as_ref(), &rules)?;
+        let introspection =
+            IntrospectionProvider::new(reg, &rules, &self.capability_names()?, &modes);
         let graph_view = GraphViewProvider::new(self.storage.as_ref());
         let graph_algo = GraphAlgorithmProvider::new(self.storage.as_ref());
         let provider = CompositeFactProvider::new()

@@ -43,6 +43,19 @@ impl Storage {
         Ok(nodes)
     }
 
+    /// Node scan with early termination: stops after `limit` nodes and
+    /// reports whether more nodes exist.
+    pub fn get_all_nodes_bounded(&self, limit: usize) -> Result<(Vec<Node>, bool)> {
+        let (pairs, exceeded) = self.scan_prefix_bounded("node:", limit)?;
+        let nodes = pairs
+            .into_iter()
+            .map(|(_, value)| {
+                bincode::deserialize(&value).map_err(|e| ZlfError::Serialization(e.to_string()))
+            })
+            .collect::<Result<Vec<Node>>>()?;
+        Ok((nodes, exceeded))
+    }
+
     pub fn get_edges_by_type(&self, edge_type: &str) -> Result<Vec<Edge>> {
         let prefix = format!("idx:edge_type:{}:", edge_type);
         let mut edges = Vec::new();

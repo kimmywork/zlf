@@ -38,4 +38,17 @@ impl FactProvider for CompositeFactProvider<'_> {
         }
         Ok(facts)
     }
+
+    fn facts_for_goal_bounded(&self, goal: &Term, limit: usize) -> WamResult<(Vec<Term>, bool)> {
+        let mut facts = Vec::new();
+        for provider in &self.providers {
+            let (mut provided, exceeded) =
+                provider.facts_for_goal_bounded(goal, limit.saturating_sub(facts.len()))?;
+            facts.append(&mut provided);
+            if exceeded || facts.len() > limit {
+                return Ok((facts.into_iter().take(limit).collect(), true));
+            }
+        }
+        Ok((facts, false))
+    }
 }

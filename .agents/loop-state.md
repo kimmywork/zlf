@@ -2,11 +2,11 @@
 
 **Updated:** 2026-07-15
 **Autonomy:** full
-**Current phase:** delivered (roadmap-stage9 S0/S1)
+**Current phase:** delivered (roadmap-stage9 S0/S1/S2a/S3a)
 
 ## Active Track
 
-`docs/track/2026-07-10-02-roadmap-stage9/` — parent track, status `in_progress`. Immediate scope delivered: **S0** (`2026-07-15-04-s0-baselines-and-contracts/`, delivery record written) and **S1** (`2026-07-15-05-s1-stratified-negation/`, delivery record written). S2–S11 remain planned/optional until their own child tracks are approved.
+`docs/track/2026-07-10-02-roadmap-stage9/` — parent track, status `in_progress`. Delivered slices: **S0** (`2026-07-15-04-…`), **S1** (`2026-07-15-05-…`), **S2a modes** (`2026-07-15-06-s2-modes-and-cursors/`, cursors deferred). S2b–S11 remain planned/optional until their own child tracks are approved.
 
 Goal: turn the deferred Stage 9 and the still-relevant parts of the WAM enhancement roadmap into an evidence-gated program of optional logic modules and long-running runtime improvements without destabilizing the delivered WAM/storage/tabling path.
 
@@ -23,12 +23,16 @@ Primary source:
 - `2026-07-15-03-general-fact-store` — delivered (durable P/3+ FactStore).
 - `zlf-kernel-enhancements` — Stages 0–8 delivered.
 - `2026-07-10-01-ncbi-taxonomy-scale` — delivered (workload/oracle infrastructure for S2–S4).
-- `2026-07-10-02-roadmap-stage9` S0 — capabilities convention, corpora, stress harness + report schema, disabled-feature baseline, proof-over-tabling (top-level, shallow `Table` proof nodes).
-- `2026-07-10-02-roadmap-stage9` S1 — signed dependencies, SCC/strata, atomic rejection + diagnostics, paired strat metadata, `analyze_rules`, tabled negation with completion gate; rule syntax fallback enables `\+`/`;`/`->` in stored rules.
+- `2026-07-10-02-roadmap-stage9` S0 — capabilities, corpora, stress harness, disabled-feature baseline, proof-over-tabling (top-level).
+- `2026-07-10-02-roadmap-stage9` S1 — signed dependencies, SCC/strata, atomic rejection, tabled negation with completion gate, rule syntax fallback.
+- `2026-07-10-02-roadmap-stage9` S2a — mode declarations, conservative inference, three-state modes + origin, `mode/3` introspection, explain integration, reserved `mode` name.
+- `2026-07-10-02-roadmap-stage9` S3a — bounded external provider answer materialization with a typed `ExternalAnswerLimit` outcome (default 100k).
+- `2026-07-10-02-roadmap-stage9` S2b inc.1 — bounded provider iteration with real early termination (`scan_prefix_bounded`, `get_all_nodes_bounded`, `facts_for_goal_bounded` trait method + storage/composite overrides).
+- `2026-07-10-02-roadmap-stage9` S3b — bounded proof capture with a typed `ProofLimit` outcome (default 1M nodes).
 
 ## Next Action
 
-S2 (modes/cursors) or any other slice requires its own child track (requirements → design review → implementation). Evidence from S0 (baseline + harness) and the NCBI stress suite is available as its input.
+S3c (memory metrics + stress tiers via the S0 harness) is next; S2b inc.2 (lazy choice-point re-fetch / streaming cursor) and extending `get_*_bounded` to the remaining scans are deferred follow-ups.
 
 ## Follow-ups (from delivery record)
 

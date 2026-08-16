@@ -27,6 +27,8 @@ pub struct WamExecutor {
     pub(crate) call_stack: Vec<usize>,
     pub(crate) cut_base_stack: Vec<usize>,
     pub(crate) proof: ProofState,
+    pub(crate) external_answer_limit: usize,
+    pub(crate) proof_node_limit: usize,
 }
 
 impl WamExecutor {
@@ -41,6 +43,8 @@ impl WamExecutor {
             call_stack: Vec::new(),
             cut_base_stack: Vec::new(),
             proof: ProofState::default(),
+            external_answer_limit: 100_000,
+            proof_node_limit: 1_000_000,
         }
     }
 

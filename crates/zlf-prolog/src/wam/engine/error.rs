@@ -22,6 +22,15 @@ pub enum WamError {
     NonStratified { cycles: Vec<NegativeCycle> },
     #[error("non-ground meta-call in stored rule cannot be stratified")]
     NonGroundMetaCall,
+    #[error("provider returned {count} answers for {name}/{arity}, exceeding the limit {limit}")]
+    ExternalAnswerLimit {
+        name: String,
+        arity: usize,
+        limit: usize,
+        count: usize,
+    },
+    #[error("proof capture exceeded the node limit {limit}")]
+    ProofLimit { limit: usize },
 }
 
 fn cycle_names(cycles: &[NegativeCycle]) -> String {

@@ -43,6 +43,8 @@ S1–S4 are production-foundation candidates. S5–S10 are independently approve
 |---|---|---|
 | `2026-07-15-04-s0-baselines-and-contracts/` | done | feature-availability convention, corpora, harness + report schema, disabled-feature baselines |
 | `2026-07-15-05-s1-stratified-negation/` | done | signed dependencies, SCC/strata, atomic rejection + diagnostics, tabled negation with completion gate |
+| `2026-07-15-06-s2-modes-and-cursors/` | done (S2a modes; S2b bounded iteration delivered, lazy cursor deferred) | mode declarations, conservative inference, three-state modes + origin, introspection, explain integration, bounded provider iteration with early termination |
+| `2026-07-15-07-s3-memory-lifecycle/` | done (S3a bounded answers, S3b proof bound; S3c metrics next) | external answer limit + proof-node limit with typed outcomes |
 
 ## Dependency map
 

@@ -133,7 +133,7 @@ impl<'a> StorageFactStore<'a> {
 /// On the write path this governs only the logical-fact branch (arity >= 3);
 /// P/1 and P/2 shortcuts are routed before any reserved check.
 pub fn is_reserved(key: &PredicateKey) -> bool {
-    const CANONICAL_NAMES: &[&str] = &["node", "label", "property", "edge"];
+    const CANONICAL_NAMES: &[&str] = &["node", "label", "property", "edge", "mode"];
     CANONICAL_NAMES.contains(&key.name.as_str())
         || builtin_predicates()
             .iter()

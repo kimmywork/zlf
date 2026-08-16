@@ -91,6 +91,7 @@ impl ZlfDatabase {
                     .map_err(|_| ZlfError::Internal("invalid profile version".into()))?;
                 self.activate_index_profile(name, version).map(|_| ())
             }
+            ("mode", [spec]) => self.apply_mode_directive(spec),
             _ => Ok(()),
         }
     }

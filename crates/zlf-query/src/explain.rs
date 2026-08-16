@@ -2,16 +2,10 @@ use std::collections::HashSet;
 
 use serde::Serialize;
 use zlf_core::Result;
-use zlf_prolog::wam::{predicate_key, PredicateKey, PredicateKind};
+use zlf_prolog::wam::{predicate_key, ArgumentMode, ModeOrigin, PredicateKey, PredicateKind};
 use zlf_prolog::{PrologParser, Query, Term};
 
 use super::{lock_error, ZlfDatabase};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-pub enum ArgumentMode {
-    Bound,
-    Free,
-}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub enum AccessPath {
@@ -37,6 +31,7 @@ pub enum AccessPath {
 pub struct PlannedGoal {
     pub predicate: PredicateKey,
     pub modes: Vec<ArgumentMode>,
+    pub origins: Vec<ModeOrigin>,
     pub access: AccessPath,
     pub pushed_down: bool,
 }
@@ -47,6 +42,7 @@ pub struct QueryPlan {
 }
 
 impl ZlfDatabase {
+    #[allow(clippy::too_many_lines)]
     pub fn explain_prolog(&self, source: &str) -> Result<QueryPlan> {
         let terms = match PrologParser::parse_query(source)? {
             Query::Goal(term) => vec![term],
@@ -54,6 +50,7 @@ impl ZlfDatabase {
             Query::RuleDef(_) | Query::Directive(_) => Vec::new(),
         };
         let registry = self.registry.read().map_err(lock_error)?;
+        let declared = crate::modes::declared_modes(self.storage.as_ref())?;
         let mut bound = HashSet::new();
         let mut goals = Vec::new();
         for term in terms {
@@ -65,17 +62,32 @@ impl ZlfDatabase {
                 .iter()
                 .map(|argument| argument_mode(argument, &bound))
                 .collect::<Vec<_>>();
+            let origins = (0..args.len())
+                .map(|index| mode_origin(&declared, &predicate, index))
+                .collect::<Vec<_>>();
             let kind = registry.kind_for(&predicate);
             let access = access_path(&predicate, &modes, kind);
             collect_variables(&term, &mut bound);
             goals.push(PlannedGoal {
                 predicate,
                 modes,
+                origins,
                 pushed_down: !matches!(access, AccessPath::WamProgram | AccessPath::Builtin),
                 access,
             });
         }
         Ok(QueryPlan { goals })
+    }
+}
+
+fn mode_origin(
+    declared: &std::collections::BTreeMap<PredicateKey, Vec<ArgumentMode>>,
+    predicate: &PredicateKey,
+    index: usize,
+) -> ModeOrigin {
+    match declared.get(predicate) {
+        Some(arguments) if index < arguments.len() => ModeOrigin::Declared,
+        _ => ModeOrigin::Inferred,
     }
 }
 
@@ -85,15 +97,13 @@ fn access_path(
     kind: Option<&PredicateKind>,
 ) -> AccessPath {
     match (predicate.name.as_str(), modes) {
-        ("node", [ArgumentMode::Bound]) => AccessPath::ExactNode,
-        ("node", [ArgumentMode::Free]) => AccessPath::NodeScan,
-        ("label", [_, ArgumentMode::Bound]) => AccessPath::LabelIndex,
-        ("property", [ArgumentMode::Bound, _, _]) => AccessPath::EntityProperty,
-        ("edge", [ArgumentMode::Bound, ArgumentMode::Bound, ArgumentMode::Bound]) => {
-            AccessPath::ExactEdge
-        }
-        ("edge", [ArgumentMode::Bound, ArgumentMode::Bound, _]) => AccessPath::OutgoingEdges,
-        ("edge", [_, ArgumentMode::Bound, ArgumentMode::Bound]) => AccessPath::IncomingEdges,
+        ("node", [ArgumentMode::In]) => AccessPath::ExactNode,
+        ("node", [ArgumentMode::Unknown]) => AccessPath::NodeScan,
+        ("label", [_, ArgumentMode::In]) => AccessPath::LabelIndex,
+        ("property", [ArgumentMode::In, _, _]) => AccessPath::EntityProperty,
+        ("edge", [ArgumentMode::In, ArgumentMode::In, ArgumentMode::In]) => AccessPath::ExactEdge,
+        ("edge", [ArgumentMode::In, ArgumentMode::In, _]) => AccessPath::OutgoingEdges,
+        ("edge", [_, ArgumentMode::In, ArgumentMode::In]) => AccessPath::IncomingEdges,
         ("temporal_on" | "temporal_between", _) => AccessPath::TemporalEventRange,
         ("valid_at" | "valid_overlaps", _) => AccessPath::ValidityInterval,
         ("retrieve", _) => AccessPath::HybridRetrieval,
@@ -108,18 +118,16 @@ fn shortcut_access(modes: &[ArgumentMode], kind: Option<&PredicateKind>) -> Acce
             AccessPath::ExternalIndex
         }
         (Some(PredicateKind::LabelShortcut), _) => AccessPath::LabelIndex,
-        (Some(PredicateKind::PropertyShortcut), [_, ArgumentMode::Bound]) => {
-            AccessPath::ExactProperty
-        }
-        (Some(PredicateKind::PropertyShortcut), [ArgumentMode::Bound, _]) => {
+        (Some(PredicateKind::PropertyShortcut), [_, ArgumentMode::In]) => AccessPath::ExactProperty,
+        (Some(PredicateKind::PropertyShortcut), [ArgumentMode::In, _]) => {
             AccessPath::EntityProperty
         }
         (Some(PredicateKind::PropertyShortcut), _) => AccessPath::PropertyScan,
-        (Some(PredicateKind::EdgeShortcut), [ArgumentMode::Bound, ArgumentMode::Bound]) => {
+        (Some(PredicateKind::EdgeShortcut), [ArgumentMode::In, ArgumentMode::In]) => {
             AccessPath::ExactEdge
         }
-        (Some(PredicateKind::EdgeShortcut), [ArgumentMode::Bound, _]) => AccessPath::OutgoingEdges,
-        (Some(PredicateKind::EdgeShortcut), [_, ArgumentMode::Bound]) => AccessPath::IncomingEdges,
+        (Some(PredicateKind::EdgeShortcut), [ArgumentMode::In, _]) => AccessPath::OutgoingEdges,
+        (Some(PredicateKind::EdgeShortcut), [_, ArgumentMode::In]) => AccessPath::IncomingEdges,
         (Some(PredicateKind::EdgeShortcut), _) => AccessPath::EdgeTypeScan,
         _ => AccessPath::WamProgram,
     }
@@ -134,8 +142,8 @@ fn compound_args(term: &Term) -> &[Term] {
 
 fn argument_mode(term: &Term, bound: &HashSet<String>) -> ArgumentMode {
     match term {
-        Term::Variable(name) if !bound.contains(name) => ArgumentMode::Free,
-        _ => ArgumentMode::Bound,
+        Term::Variable(name) if !bound.contains(name) => ArgumentMode::Unknown,
+        _ => ArgumentMode::In,
     }
 }
 

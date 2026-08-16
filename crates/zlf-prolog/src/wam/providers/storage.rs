@@ -2,7 +2,7 @@ use crate::parser::Term;
 
 use super::error::{WamError, WamResult};
 use super::fact_provider::FactProvider;
-use super::predicate::PredicateKey;
+use super::predicate::{predicate_key, PredicateKey};
 use zlf_core::{Edge, Node, Value};
 use zlf_storage::Storage;
 
@@ -39,6 +39,26 @@ impl FactProvider for StorageFactProvider<'_> {
             },
             Ok,
         )
+    }
+
+    fn facts_for_goal_bounded(&self, goal: &Term, limit: usize) -> WamResult<(Vec<Term>, bool)> {
+        if let Some(bound) = self.facts_for_bound_goal(goal)? {
+            return Ok((bound, false));
+        }
+        if predicate_key(goal).is_some_and(|key| key.name == "node" && key.arity == 1) {
+            let (nodes, exceeded) = self
+                .storage
+                .get_all_nodes_bounded(limit)
+                .map_err(|error| WamError::Provider(error.to_string()))?;
+            return Ok((
+                nodes
+                    .into_iter()
+                    .map(|node| compound("node", vec![atom(node.id)]))
+                    .collect(),
+                exceeded,
+            ));
+        }
+        Ok((self.facts_for_goal(goal)?, false))
     }
 }
 

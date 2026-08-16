@@ -1,5 +1,6 @@
+use zlf_prolog::wam::ArgumentMode;
 use zlf_prolog::PrologParser;
-use zlf_query::{AccessPath, ArgumentMode, ZlfDatabase};
+use zlf_query::{AccessPath, ZlfDatabase};
 
 #[test]
 fn explain_distinguishes_event_and_validity_index_paths() {
@@ -45,13 +46,13 @@ fn explain_exposes_bound_storage_pushdown_across_goals() {
         .unwrap();
     assert_eq!(
         plan.goals[0].modes,
-        vec![ArgumentMode::Bound, ArgumentMode::Free]
+        vec![ArgumentMode::In, ArgumentMode::Unknown]
     );
     assert_eq!(plan.goals[0].access, AccessPath::OutgoingEdges);
     assert!(plan.goals[0].pushed_down);
     assert_eq!(
         plan.goals[1].modes,
-        vec![ArgumentMode::Bound, ArgumentMode::Free]
+        vec![ArgumentMode::In, ArgumentMode::Unknown]
     );
     assert_eq!(plan.goals[1].access, AccessPath::EntityProperty);
 }

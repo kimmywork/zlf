@@ -40,6 +40,7 @@ impl WamExecutor {
         storage: Option<&Storage>,
     ) -> WamResult<Vec<(Vec<Term>, ProofTree)>> {
         self.proof = ProofState::enabled();
+        self.proof.set_node_limit(self.proof_node_limit);
         self.execute_register_rows(program, registers, provider, storage)
     }
 

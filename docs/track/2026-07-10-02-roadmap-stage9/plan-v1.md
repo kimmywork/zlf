@@ -38,7 +38,7 @@ This is a parent plan, not authorization to implement every optional module. Ope
 
 ## S2 — Modes and storage cursors
 
-**Status:** planned
+**Status:** in_progress — S2a (modes) delivered via `2026-07-15-06-s2-modes-and-cursors/`; S2b (cursors) is next.
 
 - Define mode declaration syntax/artifact metadata.
 - Implement conservative inter-clause inference.
@@ -49,7 +49,7 @@ This is a parent plan, not authorization to implement every optional module. Ope
 
 ## S3 — Memory lifecycle
 
-**Status:** planned
+**Status:** in_progress — S3a (bounded external answers) delivered via `2026-07-15-07-s3-memory-lifecycle/`; S3b/S3c next.
 
 - Instrument WAM/table/proof/provider memory.
 - Add proof and provider limits with typed outcomes.

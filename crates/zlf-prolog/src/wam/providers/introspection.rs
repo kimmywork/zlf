@@ -7,16 +7,18 @@ use super::fact_provider::FactProvider;
 use super::predicate::PredicateKey;
 use super::predicate_registry::{PredicateKind, PredicateRegistry};
 use super::rule_store::CompiledRuleArtifact;
+use super::{ArgumentMode, ModeOrigin, PredicateMode};
 
 /// A FactProvider that materializes introspection predicates
 /// (predicate/3, builtin_predicate/3, rule/3, rule_depends_on/2,
-/// capability/1) from a PredicateRegistry, RuleDependencyGraph, and the
-/// database's enabled capability names.
+/// capability/1, mode/3) from a PredicateRegistry, RuleDependencyGraph,
+/// enabled capabilities, and resolved modes.
 pub struct IntrospectionProvider {
     registry: PredicateRegistry,
     dependency_graph: RuleDependencyGraph,
     rule_sources: Vec<(PredicateKey, String)>,
     capabilities: Vec<String>,
+    modes: Vec<PredicateMode>,
 }
 
 impl IntrospectionProvider {
@@ -24,6 +26,7 @@ impl IntrospectionProvider {
         registry: PredicateRegistry,
         rules: &[CompiledRuleArtifact],
         capabilities: &[String],
+        modes: &[PredicateMode],
     ) -> Self {
         Self {
             registry,
@@ -33,6 +36,7 @@ impl IntrospectionProvider {
                 .map(|rule| (rule.key.clone(), rule_to_source(&rule.source)))
                 .collect(),
             capabilities: capabilities.to_vec(),
+            modes: modes.to_vec(),
         }
     }
 }
@@ -45,6 +49,7 @@ impl FactProvider for IntrospectionProvider {
             ("rule", 3) => Ok(self.rule_facts()),
             ("rule_depends_on", 2) => Ok(self.rule_depends_facts()),
             ("capability", 1) => Ok(self.capability_facts()),
+            ("mode", 3) => Ok(self.mode_facts()),
             _ => Ok(Vec::new()),
         }
     }
@@ -56,7 +61,8 @@ impl FactProvider for IntrospectionProvider {
                 | ("builtin_predicate", 3)
                 | ("rule", 3)
                 | ("rule_depends_on", 2)
-                | ("capability", 1) => {
+                | ("capability", 1)
+                | ("mode", 3) => {
                     return self.facts_for(&PredicateKey {
                         name: name.clone(),
                         arity: args.len(),
@@ -74,6 +80,27 @@ impl IntrospectionProvider {
         self.capabilities
             .iter()
             .map(|name| compound_term("capability", vec![atom(name)]))
+            .collect()
+    }
+
+    fn mode_facts(&self) -> Vec<Term> {
+        self.modes
+            .iter()
+            .map(|mode| {
+                compound_term(
+                    "mode",
+                    vec![
+                        atom(format!("{}/{}", mode.predicate.name, mode.predicate.arity)),
+                        Term::List(
+                            mode.arguments
+                                .iter()
+                                .map(|argument| atom(mode_name(*argument)))
+                                .collect(),
+                        ),
+                        atom(mode_origin_name(mode.origin)),
+                    ],
+                )
+            })
             .collect()
     }
 
@@ -140,6 +167,21 @@ impl IntrospectionProvider {
             }
         }
         facts
+    }
+}
+
+fn mode_name(mode: ArgumentMode) -> &'static str {
+    match mode {
+        ArgumentMode::In => "in",
+        ArgumentMode::Out => "out",
+        ArgumentMode::Unknown => "unknown",
+    }
+}
+
+fn mode_origin_name(origin: ModeOrigin) -> &'static str {
+    match origin {
+        ModeOrigin::Declared => "declared",
+        ModeOrigin::Inferred => "inferred",
     }
 }
 

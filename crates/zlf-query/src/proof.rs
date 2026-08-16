@@ -54,7 +54,9 @@ impl ZlfDatabase {
         );
         let registry = self.registry.read().map_err(lock_error)?.clone();
         let rules = self.rules.read().map_err(lock_error)?.clone();
-        let introspection = IntrospectionProvider::new(registry, &rules, &self.capability_names()?);
+        let modes = crate::modes::combined_modes(self.storage.as_ref(), &rules)?;
+        let introspection =
+            IntrospectionProvider::new(registry, &rules, &self.capability_names()?, &modes);
         let graph_view = GraphViewProvider::new(self.storage.as_ref());
         let graph_algo = GraphAlgorithmProvider::new(self.storage.as_ref());
         let provider = CompositeFactProvider::new()

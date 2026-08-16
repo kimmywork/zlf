@@ -57,7 +57,7 @@ impl WamExecutor {
                 .map(|register| self.register_term(register))
                 .collect::<WamResult<Vec<_>>>()?;
             self.proof
-                .record_leaf(super::proof::builtin_clause(key), substitutions);
+                .record_leaf(super::proof::builtin_clause(key), substitutions)?;
         }
         Ok(())
     }

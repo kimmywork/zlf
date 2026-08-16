@@ -135,6 +135,8 @@ pub mod stratification;
 
 #[path = "metadata/dependency_graph.rs"]
 pub mod dependency_graph;
+#[path = "metadata/modes.rs"]
+pub mod modes;
 #[path = "metadata/predicate.rs"]
 pub mod predicate;
 #[path = "metadata/predicate_catalog.rs"]
@@ -173,6 +175,7 @@ pub use index_provider::IndexFactProvider;
 pub use instruction::Instruction;
 pub use introspection_provider::IntrospectionProvider;
 pub use machine::M0Machine;
+pub use modes::{infer_modes, parse_mode_spec, ArgumentMode, ModeOrigin, PredicateMode};
 pub use predicate::{compound_args, predicate_key, PredicateKey};
 pub use predicate_catalog::{graph_algorithm_predicates, graph_view_predicates, index_predicates};
 pub use predicate_registry::{PredicateKind, PredicateRegistry};

@@ -33,6 +33,7 @@ impl WamExecutor {
         Ok(Some(self.external_success(return_pc)))
     }
 
+    #[allow(clippy::too_many_lines)]
     fn provider_answers(
         &self,
         key: &PredicateKey,
@@ -54,9 +55,18 @@ impl WamExecutor {
         let Some(provider) = provider else {
             return Ok(None);
         };
+        let (facts, exceeded) =
+            provider.facts_for_goal_bounded(&goal, self.external_answer_limit)?;
+        if exceeded {
+            return Err(super::error::WamError::ExternalAnswerLimit {
+                name: key.name.clone(),
+                arity: key.arity,
+                limit: self.external_answer_limit,
+                count: self.external_answer_limit + 1,
+            });
+        }
         Ok(Some(
-            provider
-                .facts_for_goal(&goal)?
+            facts
                 .into_iter()
                 .filter_map(|fact| fact_args(fact, key))
                 .collect(),
@@ -148,7 +158,7 @@ impl WamExecutor {
                 }
             };
             if let Some(clause) = super::proof::fact_clause(&fact) {
-                self.proof.record_leaf(clause, answer.to_vec());
+                self.proof.record_leaf(clause, answer.to_vec())?;
             }
         }
         Ok(true)

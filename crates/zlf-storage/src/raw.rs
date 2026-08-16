@@ -9,6 +9,10 @@ pub enum RawMutation {
     Delete(Vec<u8>),
 }
 
+/// A prefix scan result: collected `(key, value)` pairs plus an `exceeded`
+/// flag reporting whether more matching keys were skipped.
+pub type BoundedPrefixScan = (Vec<(String, Vec<u8>)>, bool);
+
 impl Storage {
     pub fn get_raw(&self, key: &str) -> Result<Option<Vec<u8>>> {
         self.db
@@ -61,6 +65,30 @@ impl Storage {
             results.push((String::from_utf8_lossy(&key).to_string(), value.to_vec()));
         }
         Ok(results)
+    }
+
+    /// Scan a key prefix, stopping the RocksDB iterator after `limit` matches.
+    /// Returns the collected pairs plus an `exceeded` flag that is true when
+    /// at least one more matching key was skipped. This is a real early
+    /// termination (the iterator stops), unlike `scan_prefix` + truncation.
+    pub fn scan_prefix_bounded(&self, prefix: &str, limit: usize) -> Result<BoundedPrefixScan> {
+        let mut results = Vec::new();
+        let iter = self
+            .db
+            .iterator(IteratorMode::From(prefix.as_bytes(), Direction::Forward));
+        let mut exceeded = false;
+        for item in iter {
+            let (key, value) = item.map_err(|e| ZlfError::Internal(e.to_string()))?;
+            if !key.starts_with(prefix.as_bytes()) {
+                break;
+            }
+            if results.len() == limit {
+                exceeded = true;
+                break;
+            }
+            results.push((String::from_utf8_lossy(&key).to_string(), value.to_vec()));
+        }
+        Ok((results, exceeded))
     }
 
     pub fn close(&self) {

@@ -11,7 +11,7 @@ use super::program_codegen::compile_query_program_with_rule_artifacts;
 use super::proof::{ProofAnswer, ProofClause, ProofKind, ProofNode, ProofTree};
 use super::rule_store::CompiledRuleArtifact;
 use super::stdlib_rules::core_library_rules;
-use super::tabling::{evaluate_tabled, TableKey, TableManager, TableState};
+use super::tabling::{evaluate_tabled, query_variables, TableKey, TableManager, TableState};
 use zlf_storage::Storage;
 
 #[derive(Debug)]
@@ -23,7 +23,11 @@ pub struct WamRuntime {
     pub(crate) system_rule_count: usize,
     pub(crate) tabled: HashSet<super::PredicateKey>,
     pub(crate) table_manager: Arc<TableManager>,
+    pub(crate) external_answer_limit: usize,
+    pub(crate) proof_node_limit: usize,
 }
+
+const DEFAULT_EXTERNAL_ANSWER_LIMIT: usize = 100_000;
 
 impl Default for WamRuntime {
     fn default() -> Self {
@@ -43,7 +47,17 @@ impl WamRuntime {
             system_rule_count,
             tabled: HashSet::new(),
             table_manager: Arc::new(TableManager::default()),
+            external_answer_limit: DEFAULT_EXTERNAL_ANSWER_LIMIT,
+            proof_node_limit: 1_000_000,
         }
+    }
+
+    pub fn set_external_answer_limit(&mut self, limit: usize) {
+        self.external_answer_limit = limit;
+    }
+
+    pub fn set_proof_node_limit(&mut self, limit: usize) {
+        self.proof_node_limit = limit;
     }
 
     pub fn add_fact(&mut self, fact: Term) {
@@ -159,6 +173,8 @@ impl WamRuntime {
         let bindings = sorted_bindings(compiled.bindings);
         let registers = binding_registers(&bindings);
         let mut executor = WamExecutor::new(self.register_count);
+        executor.external_answer_limit = self.external_answer_limit;
+        executor.proof_node_limit = self.proof_node_limit;
         let rows = executor.execute_all_registers_with_context(
             &compiled.program,
             &registers,
@@ -187,6 +203,8 @@ impl WamRuntime {
         let bindings = sorted_bindings(compiled.bindings);
         let registers = binding_registers(&bindings);
         let mut executor = WamExecutor::new(self.register_count);
+        executor.external_answer_limit = self.external_answer_limit;
+        executor.proof_node_limit = self.proof_node_limit;
         Ok(executor
             .execute_all_registers_with_proof(&compiled.program, &registers, provider, storage)?
             .into_iter()
@@ -209,7 +227,7 @@ impl WamRuntime {
         storage: Option<&Storage>,
     ) -> WamResult<Vec<ProofAnswer>> {
         let rows = evaluate_tabled(self, query, provider, storage)?;
-        let variables = query_variables_in_order(query);
+        let variables = query_variables(query);
         let clause = predicate_key(query).map(|predicate| ProofClause {
             id: format!("table:{}/{}", predicate.name, predicate.arity),
             predicate,
@@ -247,32 +265,6 @@ fn shallow_table_nodes(
         parent: None,
         substitutions,
     }]
-}
-
-fn query_variables_in_order(query: &Term) -> Vec<String> {
-    fn collect(term: &Term, seen: &mut Vec<String>) {
-        match term {
-            Term::Variable(name) => {
-                if !seen.iter().any(|existing| existing == name) {
-                    seen.push(name.clone());
-                }
-            }
-            Term::Compound { args, .. } | Term::List(args) => {
-                for arg in args {
-                    collect(arg, seen);
-                }
-            }
-            Term::Object(entries) => {
-                for (_, value) in entries {
-                    collect(value, seen);
-                }
-            }
-            _ => {}
-        }
-    }
-    let mut seen = Vec::new();
-    collect(query, &mut seen);
-    seen.into_iter().filter(|name| name != "_").collect()
 }
 
 fn sorted_bindings(bindings: HashMap<String, usize>) -> Vec<(String, usize)> {

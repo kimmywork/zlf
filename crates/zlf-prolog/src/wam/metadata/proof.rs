@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::parser::{PrologRule, Term};
 
-use super::error::WamResult;
+use super::error::{WamError, WamResult};
 use super::executor::WamExecutor;
 use super::fact_key::term_to_fact_key;
 use super::predicate::{predicate_key, PredicateKey};
@@ -51,6 +51,7 @@ pub(crate) struct ProofState {
     enabled: bool,
     nodes: Vec<ProofNode>,
     active: Vec<(usize, usize)>,
+    node_limit: usize,
 }
 
 impl WamExecutor {
@@ -60,7 +61,7 @@ impl WamExecutor {
                 .map(|register| self.register_term(register))
                 .collect::<WamResult<Vec<_>>>()?;
             self.proof
-                .enter(clause, self.call_stack.len(), substitutions);
+                .enter(clause, self.call_stack.len(), substitutions)?;
         }
         Ok(true)
     }
@@ -70,8 +71,22 @@ impl ProofState {
     pub(crate) fn enabled() -> Self {
         Self {
             enabled: true,
+            node_limit: usize::MAX,
             ..Self::default()
         }
+    }
+
+    pub(crate) fn set_node_limit(&mut self, limit: usize) {
+        self.node_limit = limit;
+    }
+
+    fn enforce_limit(&self) -> WamResult<()> {
+        if self.enabled && self.nodes.len() >= self.node_limit {
+            return Err(WamError::ProofLimit {
+                limit: self.node_limit,
+            });
+        }
+        Ok(())
     }
 
     pub(crate) fn reset(&mut self) {
@@ -83,9 +98,15 @@ impl ProofState {
         self.enabled
     }
 
-    pub(crate) fn enter(&mut self, clause: &ProofClause, depth: usize, substitutions: Vec<Term>) {
+    pub(crate) fn enter(
+        &mut self,
+        clause: &ProofClause,
+        depth: usize,
+        substitutions: Vec<Term>,
+    ) -> WamResult<()> {
+        self.enforce_limit()?;
         if !self.enabled {
-            return;
+            return Ok(());
         }
         let index = self.nodes.len();
         self.nodes.push(ProofNode {
@@ -94,9 +115,15 @@ impl ProofState {
             substitutions,
         });
         self.active.push((index, depth));
+        Ok(())
     }
 
-    pub(crate) fn record_leaf(&mut self, clause: ProofClause, substitutions: Vec<Term>) {
+    pub(crate) fn record_leaf(
+        &mut self,
+        clause: ProofClause,
+        substitutions: Vec<Term>,
+    ) -> WamResult<()> {
+        self.enforce_limit()?;
         if self.enabled {
             self.nodes.push(ProofNode {
                 clause,
@@ -104,6 +131,7 @@ impl ProofState {
                 substitutions,
             });
         }
+        Ok(())
     }
 
     pub(crate) fn complete_depth(&mut self, depth: usize) {
