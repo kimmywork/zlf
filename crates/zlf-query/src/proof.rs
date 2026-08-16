@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use zlf_codeindex::CodeQueryProvider;
 use zlf_core::{Result, ZlfError};
 use zlf_prolog::wam::{
     CompiledRuleArtifact, CompositeFactProvider, FactStoreProvider, GraphAlgorithmProvider,
@@ -59,6 +60,7 @@ impl ZlfDatabase {
             IntrospectionProvider::new(registry, &rules, &self.capability_names()?, &modes);
         let graph_view = GraphViewProvider::new(self.storage.as_ref());
         let graph_algo = GraphAlgorithmProvider::new(self.storage.as_ref());
+        let code_query = CodeQueryProvider::new(self.storage.as_ref());
         let provider = CompositeFactProvider::new()
             .with(&storage_provider)
             .with(&fact_store_provider)
@@ -66,7 +68,8 @@ impl ZlfDatabase {
             .with(&retrieval_provider)
             .with(&introspection)
             .with(&graph_view)
-            .with(&graph_algo);
+            .with(&graph_algo)
+            .with(&code_query);
         let (runtime, query) = self.proof_runtime(terms, rules)?;
         runtime
             .query_all_with_provider_and_storage_with_proof(

@@ -13,6 +13,7 @@ pub mod graph;
 pub mod language;
 pub mod lifecycle;
 pub mod parse;
+pub mod retrieval;
 pub mod symbol;
 
 pub use tree_sitter;
@@ -31,6 +32,10 @@ pub use lifecycle::{
 };
 pub use parse::error::{ParseDiagnostic, ParseError, MAX_DIAGNOSTICS};
 pub use parse::registry::{adapter, language_for, rules};
+pub use retrieval::{
+    CodeBudgets, CodeQuery, CodeQueryProvider, CodeRetrieval, Exhaustion, QueryResult,
+    SearchFilters,
+};
 pub use symbol::{CodeSymbol, SourcePosition, SourceRange, SymbolKind};
 
 /// File stem of a repository-relative path (module naming helper).

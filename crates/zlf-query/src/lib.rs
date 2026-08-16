@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
+use zlf_codeindex::CodeQueryProvider;
 use zlf_core::{Edge, Node, Result, ZlfError};
 use zlf_index::{BM25Index, EventTimeStore, GenerationId, ValidityStore};
 use zlf_prolog::wam::{
@@ -236,6 +237,7 @@ impl ZlfDatabase {
             IntrospectionProvider::new(reg, &rules, &self.capability_names()?, &modes);
         let graph_view = GraphViewProvider::new(self.storage.as_ref());
         let graph_algo = GraphAlgorithmProvider::new(self.storage.as_ref());
+        let code_query = CodeQueryProvider::new(self.storage.as_ref());
         let provider = CompositeFactProvider::new()
             .with(&storage_provider)
             .with(&fact_store_provider)
@@ -243,7 +245,8 @@ impl ZlfDatabase {
             .with(&retrieval_provider)
             .with(&introspection)
             .with(&graph_view)
-            .with(&graph_algo);
+            .with(&graph_algo)
+            .with(&code_query);
         let mut runtime = WamRuntime::new(64);
         runtime.set_table_manager(Arc::clone(&self.table_manager));
         for key in self.tabled.read().map_err(lock_error)?.iter().cloned() {

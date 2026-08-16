@@ -3771,6 +3771,7 @@ dependencies = [
  "tree-sitter-swift",
  "tree-sitter-typescript",
  "zlf-core",
+ "zlf-prolog",
  "zlf-storage",
  "zstd",
 ]
