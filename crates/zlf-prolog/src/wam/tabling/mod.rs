@@ -3,6 +3,7 @@ mod delta;
 mod evaluator;
 mod external_table;
 mod fixpoint;
+mod incremental;
 mod key;
 mod manager;
 mod negation;

@@ -37,10 +37,12 @@ impl ZlfDatabase {
     pub(super) fn invalidate_fact(&self, fact: &Term) -> Result<()> {
         if let Some(key) = zlf_prolog::wam::term_to_fact_key(fact) {
             self.table_manager
-                .invalidate_facts(&[key])
+                .invalidate_facts_inserted(&[key], &fact_predicates(fact))
                 .map_err(|error| ZlfError::Internal(error.to_string()))?;
+        } else {
+            self.invalidate_predicates(&fact_predicates(fact))?;
         }
-        self.invalidate_predicates(&fact_predicates(fact))
+        Ok(())
     }
 
     pub(super) fn invalidate_node(&self, node: &zlf_core::Node) -> Result<()> {

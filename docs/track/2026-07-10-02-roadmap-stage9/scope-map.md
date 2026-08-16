@@ -45,6 +45,7 @@ S1–S4 are production-foundation candidates. S5–S10 are independently approve
 | `2026-07-15-05-s1-stratified-negation/` | done | signed dependencies, SCC/strata, atomic rejection + diagnostics, tabled negation with completion gate |
 | `2026-07-15-06-s2-modes-and-cursors/` | done | mode declarations, conservative inference, three-state modes + origin, introspection, explain integration, bounded provider iteration with early termination across all unbounded scans |
 | `2026-07-15-07-s3-memory-lifecycle/` | done | external answer limit + proof-node limit with typed outcomes + memory stress tier |
+| `2026-07-15-08-s4-delta-maintenance/` | done (S4a insert-delta; S4b delete support next) | insert-delta incremental resume with full-recompute fallback |
 
 ## Dependency map
 

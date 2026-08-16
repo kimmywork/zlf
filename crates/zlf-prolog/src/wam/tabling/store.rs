@@ -38,6 +38,9 @@ pub struct TableEntry {
     pub answer_set: HashSet<u64>,
     pub generation: u64,
     pub dependencies: TableDependencies,
+    /// True when this stale entry was invalidated by fact inserts only and
+    /// still holds a usable base-answer set for incremental resume.
+    pub incremental: bool,
 }
 
 impl TableEntry {
@@ -49,6 +52,7 @@ impl TableEntry {
             answer_set: HashSet::new(),
             generation,
             dependencies: TableDependencies::default(),
+            incremental: false,
         }
     }
 
@@ -110,6 +114,10 @@ impl TableStore {
         self.entries.get(key)
     }
 
+    pub fn get_mut(&mut self, key: &TableKey) -> Option<&mut TableEntry> {
+        self.entries.get_mut(key)
+    }
+
     pub fn get_touch(&mut self, key: &TableKey) -> Option<TableEntry> {
         self.generation = self.generation.wrapping_add(1);
         let entry = self.entries.get_mut(key)?;
@@ -164,6 +172,60 @@ impl TableStore {
             .map(|entry| entry.key.clone())
             .collect::<HashSet<_>>();
         self.invalidate_tables(impacted)
+    }
+
+    /// Insert-only invalidation: directly-affected tables stay in the hot
+    /// store marked `Stale` + `incremental` (their base answers are reusable
+    /// because facts only grow); transitively dependent tables are removed for
+    /// a full recompute.
+    pub fn invalidate_facts_inserted(
+        &mut self,
+        facts: &HashSet<FactKey>,
+        predicates: &HashSet<PredicateKey>,
+    ) -> Vec<TableKey> {
+        let direct: HashSet<TableKey> = self
+            .entries
+            .values()
+            .filter(|entry| {
+                !entry.dependencies.facts.is_disjoint(facts)
+                    || !entry.dependencies.predicates.is_disjoint(predicates)
+            })
+            .map(|entry| entry.key.clone())
+            .collect();
+        let cascaded = self.transitive_table_dependents(&direct);
+        let incremental: HashSet<TableKey> = direct.difference(&cascaded).cloned().collect();
+        for key in &incremental {
+            if let Some(entry) = self.entries.get_mut(key) {
+                entry.state = TableState::Stale;
+                entry.incremental = true;
+            }
+        }
+        for key in &cascaded {
+            self.entries.remove(key);
+        }
+        incremental.union(&cascaded).cloned().collect()
+    }
+
+    fn transitive_table_dependents(&self, seeds: &HashSet<TableKey>) -> HashSet<TableKey> {
+        let mut frontier = seeds.clone();
+        let mut dependents = HashSet::new();
+        loop {
+            let before = frontier.len();
+            let next = self
+                .entries
+                .values()
+                .filter(|entry| !entry.dependencies.tables.is_disjoint(&frontier))
+                .map(|entry| entry.key.clone())
+                .collect::<Vec<_>>();
+            for key in next {
+                dependents.insert(key.clone());
+                frontier.insert(key);
+            }
+            if frontier.len() == before {
+                break;
+            }
+        }
+        dependents
     }
 
     pub fn invalidate_rules(&mut self, rules: &HashSet<String>) -> Vec<TableKey> {

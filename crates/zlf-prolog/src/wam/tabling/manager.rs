@@ -12,16 +12,18 @@ use crate::wam::fact_key::FactKey;
 use crate::wam::predicate::PredicateKey;
 
 #[derive(Debug, Default)]
-struct TableMetrics {
-    hot_hits: AtomicU64,
-    persistent_hits: AtomicU64,
-    misses: AtomicU64,
-    tables_completed: AtomicU64,
-    stale_invalidations: AtomicU64,
-    iterations: AtomicU64,
-    inserted_answers: AtomicU64,
-    duplicate_answers: AtomicU64,
-    evictions: AtomicU64,
+pub(crate) struct TableMetrics {
+    pub(crate) hot_hits: AtomicU64,
+    pub(crate) persistent_hits: AtomicU64,
+    pub(crate) misses: AtomicU64,
+    pub(crate) tables_completed: AtomicU64,
+    pub(crate) stale_invalidations: AtomicU64,
+    pub(crate) iterations: AtomicU64,
+    pub(crate) inserted_answers: AtomicU64,
+    pub(crate) duplicate_answers: AtomicU64,
+    pub(crate) evictions: AtomicU64,
+    pub(crate) delta_resumes: AtomicU64,
+    pub(crate) full_recomputes: AtomicU64,
 }
 
 #[derive(Debug, Clone, Copy, Default, Serialize)]
@@ -35,13 +37,15 @@ pub struct TableMetricsSnapshot {
     pub inserted_answers: u64,
     pub duplicate_answers: u64,
     pub evictions: u64,
+    pub delta_resumes: u64,
+    pub full_recomputes: u64,
 }
 
 #[derive(Debug)]
 pub struct TableManager {
-    hot: RwLock<TableStore>,
-    backend: Option<Arc<dyn TableBackend>>,
-    metrics: TableMetrics,
+    pub(crate) hot: RwLock<TableStore>,
+    pub(crate) backend: Option<Arc<dyn TableBackend>>,
+    pub(crate) metrics: TableMetrics,
 }
 
 impl Default for TableManager {
@@ -252,6 +256,8 @@ impl TableManager {
             inserted_answers: self.metrics.inserted_answers.load(Ordering::Relaxed),
             duplicate_answers: self.metrics.duplicate_answers.load(Ordering::Relaxed),
             evictions: self.metrics.evictions.load(Ordering::Relaxed),
+            delta_resumes: self.metrics.delta_resumes.load(Ordering::Relaxed),
+            full_recomputes: self.metrics.full_recomputes.load(Ordering::Relaxed),
         }
     }
 }
@@ -268,10 +274,11 @@ fn restored_entry(table: PersistedTable) -> TableEntry {
         answers: table.answers,
         generation: table.generation,
         dependencies: table.dependencies,
+        incremental: false,
     }
 }
 
-fn lock_error(error: impl std::fmt::Display) -> WamError {
+pub(crate) fn lock_error(error: impl std::fmt::Display) -> WamError {
     table_error(&error.to_string())
 }
 

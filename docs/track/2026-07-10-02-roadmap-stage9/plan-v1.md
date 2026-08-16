@@ -61,7 +61,7 @@ This is a parent plan, not authorization to implement every optional module. Ope
 
 ## S4 — Delta incremental tables
 
-**Status:** planned
+**Status:** in_progress — S4a (insert-delta) delivered via `2026-07-15-08-s4-delta-maintenance/`; S4b (delete support) next.
 
 - Define mutation epochs, support metadata, and atomic publication.
 - Implement insert delta for supported positive rules.

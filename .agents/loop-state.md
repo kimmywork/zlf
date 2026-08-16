@@ -27,10 +27,11 @@ Primary source:
 - `2026-07-10-02-roadmap-stage9` S1 — signed dependencies, SCC/strata, atomic rejection, tabled negation with completion gate, rule syntax fallback.
 - `2026-07-10-02-roadmap-stage9` S2 — mode declarations, conservative inference, three-state modes + origin, introspection, explain integration, bounded provider iteration with early termination across all unbounded scans.
 - `2026-07-10-02-roadmap-stage9` S3 — external answer limit + proof-node limit with typed outcomes, plus a memory stress tier.
+- `2026-07-10-02-roadmap-stage9` S4a — insert-delta incremental table maintenance (delta resume vs full recompute, with metrics); S4b (delete support) next.
 
 ## Next Action
 
-S2/S3 are delivered. Remaining parent slices: S4 (delta table maintenance), then S5–S11 (optional modules). S4 requires its own child track (requirements → design review → implementation).
+S4b (delete support/provenance) is the next slice; S5–S11 remain optional modules with a detailed design + necessity analysis recorded in `research/s5-s11-design-and-necessity.md`.
 
 ## Follow-ups (from delivery record)
 

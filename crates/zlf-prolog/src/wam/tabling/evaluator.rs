@@ -31,10 +31,12 @@ pub(crate) fn evaluate_tabled(
             runtime, query, provider, key, variables,
         );
     }
+    let (base_facts, _was_stale) =
+        super::incremental::incremental_base_facts(runtime, &key, query, &variables)?;
     begin_table(runtime, key.clone())?;
     let mut dependencies = table_dependencies(runtime, query)?;
     let tracing_provider = DependencyProvider::new(provider);
-    let facts = compute_fixpoint(runtime, query, &tracing_provider, storage)?;
+    let facts = compute_fixpoint(runtime, query, &tracing_provider, storage, base_facts)?;
     dependencies.facts = tracing_provider.facts()?;
     let answer_runtime = answer_runtime(runtime, facts);
     let rows = answer_runtime.query_all(query)?;
@@ -73,13 +75,15 @@ fn compute_fixpoint(
     query: &Term,
     provider: &dyn FactProvider,
     storage: Option<&Storage>,
+    base_facts: Vec<Term>,
 ) -> WamResult<Vec<Term>> {
     let rules = tabled_rules(runtime, query)?;
     validate_rules(&rules)?;
     let limits = runtime.table_manager.limits()?;
     let target = predicate_key(query).ok_or(WamError::ExpectedFunctor(0))?;
     let recursive_component = component(runtime, &target);
-    let facts = initial_tabled_facts(runtime, provider)?;
+    let mut facts = initial_tabled_facts(runtime, provider)?;
+    facts.extend(base_facts);
     run_fixpoint(
         runtime,
         &rules,
