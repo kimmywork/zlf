@@ -59,7 +59,7 @@ fn is_scope_kind(kind: SymbolKind) -> bool {
     )
 }
 
-fn range_of(node: Node) -> SourceRange {
+pub(crate) fn range_of(node: Node) -> SourceRange {
     let s = node.start_position();
     let e = node.end_position();
     SourceRange {

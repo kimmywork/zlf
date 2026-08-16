@@ -3770,6 +3770,8 @@ dependencies = [
  "tree-sitter-rust",
  "tree-sitter-swift",
  "tree-sitter-typescript",
+ "zlf-core",
+ "zlf-storage",
  "zstd",
 ]
 
@@ -3856,6 +3858,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.18",
  "tokio",
+ "zlf-codeindex",
  "zlf-core",
  "zlf-embed",
  "zlf-index",
