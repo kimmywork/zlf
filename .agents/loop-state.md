@@ -2,43 +2,39 @@
 
 **Updated:** 2026-07-15
 **Autonomy:** full
-**Current phase:** delivered (roadmap-stage9 S0/S1/S2/S3)
+**Current phase:** build (code-indexing — stage 1 delivered)
 
 ## Active Track
 
-`docs/track/2026-07-10-02-roadmap-stage9/` — parent track, status `in_progress`. Delivered slices: **S0** (`2026-07-15-04-…`), **S1** (`2026-07-15-05-…`), **S2a modes** (`2026-07-15-06-s2-modes-and-cursors/`, cursors deferred). S2b–S11 remain planned/optional until their own child tracks are approved.
+`docs/track/2026-07-15-01-code-indexing/` — parent track, status `in_progress`. Requirements (parent + 4 stages) and solution design (parent + 4 stages) are complete and design-reviewed. Stage 1 (Tree-sitter ingestion) is delivered; next is stage 2 (code-graph), then stage 3 (retrieval) and stage 4 (benchmark).
 
-Goal: turn the deferred Stage 9 and the still-relevant parts of the WAM enhancement roadmap into an evidence-gated program of optional logic modules and long-running runtime improvements without destabilizing the delivered WAM/storage/tabling path.
+Goal: integrate Tree-sitter so zlf turns repositories into queryable code symbols, lexical documents, and graph relationships — BM25 + graph traversal by default, no vector embedding required.
 
 Primary source:
 
-- `docs/track/2026-07-10-02-roadmap-stage9/requirements-v1.md` (R1–R11), `scope-map.md`, `plan-v1.md` (S0–S11), `solution-design-v1.md` (A–H)
+- `docs/track/2026-07-15-01-code-indexing/requirements-v1.md` (parent), `scope-map.md`, `research/requirements-discovery-v1.md`, the four stage `requirements-v1.md` docs, parent/stage `solution-design-v1.md`, and `review-feedback-design-v1.md`.
 
-## Postponed Tracks
+## Stage status
 
-- `docs/track/2026-07-15-01-code-indexing/` — **postponed by user decision** (2026-07-15). Solution design was ready; resume when new work starts.
+| Stage | Status |
+|---|---|
+| `2026-07-15-01-treesitter-ingestion` | done — `zlf-codeindex` crate (10-language registry, discovery, blob store, extraction, lifecycle); delivery record `2026-07-15-01-treesitter-ingestion/delivery-record-v1.md` |
+| `2026-07-15-02-code-graph` | pending — canonical code entity/edge schema over `CodeSymbol`/`SourceRange`/blob ids |
+| `2026-07-15-03-code-retrieval` | pending — BM25 + bounded graph/Prolog retrieval |
+| `2026-07-15-04-code-benchmark` | pending — correctness/mutation/scale/resource/query evidence |
+
+## Paused Track
+
+`docs/track/2026-07-10-02-roadmap-stage9/` — delivered S0, S1, S2, S3, S4a. Remaining: S4b (delete support), S5–S11 (optional modules; detailed design + necessity analysis in `research/s5-s11-design-and-necessity.md`). Resume on user request.
 
 ## Delivered Baseline (relevant)
 
-- `2026-07-15-03-general-fact-store` — delivered (durable P/3+ FactStore).
-- `zlf-kernel-enhancements` — Stages 0–8 delivered.
-- `2026-07-10-01-ncbi-taxonomy-scale` — delivered (workload/oracle infrastructure for S2–S4).
-- `2026-07-10-02-roadmap-stage9` S0 — capabilities, corpora, stress harness, disabled-feature baseline, proof-over-tabling (top-level).
-- `2026-07-10-02-roadmap-stage9` S1 — signed dependencies, SCC/strata, atomic rejection, tabled negation with completion gate, rule syntax fallback.
-- `2026-07-10-02-roadmap-stage9` S2 — mode declarations, conservative inference, three-state modes + origin, introspection, explain integration, bounded provider iteration with early termination across all unbounded scans.
-- `2026-07-10-02-roadmap-stage9` S3 — external answer limit + proof-node limit with typed outcomes, plus a memory stress tier.
-- `2026-07-10-02-roadmap-stage9` S4a — insert-delta incremental table maintenance (delta resume vs full recompute, with metrics); S4b (delete support) next.
+- `2026-07-15-03-general-fact-store` — durable P/3+ FactStore (content-addressed identity, routing).
+- `zlf-kernel-enhancements` — Stages 0–8 (proof, positive tabling, persisted selective invalidation, bound pushdown, mode-aware plans, ISO builtins).
+- `2026-07-10-01-ncbi-taxonomy-scale` — bulk pipeline, tabling scale, stress suite.
+- `2026-07-10-02-roadmap-stage9` S0–S4a — capabilities, corpora + stress harness, stratified/tabled negation, mode declarations + bounded iteration, insert-delta table maintenance.
+- `2026-07-15-01-code-indexing` stage 1 — Tree-sitter ingestion (`zlf-codeindex`).
 
 ## Next Action
 
-S4b (delete support/provenance) is the next slice; S5–S11 remain optional modules with a detailed design + necessity analysis recorded in `research/s5-s11-design-and-necessity.md`.
-
-## Follow-ups (from delivery record)
-
-- [ ] Propagate `retractall` fact-write errors instead of `unwrap_or(false)` (pre-existing pattern in `dynamic.rs`).
-- [ ] Optional: align reserved-name error type between write and retract paths.
-- [ ] Deferred: per-argument lookup index, caller-variable instantiation on retract, logical facts in offline bulk packs, JSON-mode alignment of graph-form bare statements.
-
-## Challenge outcome (2026-07-15)
-
-Post-delivery `/challenge` found two demonstrated defects; both fixed and re-verified (`change-note-v2-challenge-corrections.md`, delivery record addendum): -0.0 normalization removed (bit-exact storage), term-level dedupe replaces JSON-level dedupe. Full gates re-run green (workspace tests exit 0, 76 suites). Track remains delivered.
+Implement stage 2 `2026-07-15-02-code-graph`: canonical code entity/edge schema (node/edge identity, `code_*` label namespace, `Certainty` provenance) that lowers `CodeSymbol`/`SourceRange`/blob ids from stage 1 into the graph store, with occurrence/adjacency edges. Then self-review and stage-2 delivery record.

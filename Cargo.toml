@@ -8,5 +8,6 @@ members = [
     "crates/zlf-cli",
     "crates/zlf-embed",
     "crates/zlf-config",
+    "crates/zlf-codeindex",
 ]
 resolver = "2"

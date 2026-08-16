@@ -29,7 +29,7 @@ Integrate Tree-sitter so zlf can turn repositories into queryable code symbols, 
 
 | Stage | Summary | Status |
 |---|---|---|
-| `2026-07-15-01-treesitter-ingestion` | Parser registry, file discovery, stable syntax/symbol extraction, incremental lifecycle | pending |
+| `2026-07-15-01-treesitter-ingestion` | Parser registry, file discovery, stable syntax/symbol extraction, incremental lifecycle | done |
 | `2026-07-15-02-code-graph` | Canonical code entity/edge schema and language-neutral relationship lowering | pending |
 | `2026-07-15-03-code-retrieval` | BM25, graph/Prolog composition, bounded code query APIs and explanations | pending |
 | `2026-07-15-04-code-benchmark` | Public/generated repositories, correctness oracles, scale and mutation evidence | pending |
