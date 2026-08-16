@@ -41,25 +41,80 @@ impl FactProvider for StorageFactProvider<'_> {
         )
     }
 
+    #[allow(clippy::too_many_lines)]
     fn facts_for_goal_bounded(&self, goal: &Term, limit: usize) -> WamResult<(Vec<Term>, bool)> {
         if let Some(bound) = self.facts_for_bound_goal(goal)? {
             return Ok((bound, false));
         }
-        if predicate_key(goal).is_some_and(|key| key.name == "node" && key.arity == 1) {
-            let (nodes, exceeded) = self
-                .storage
-                .get_all_nodes_bounded(limit)
-                .map_err(|error| WamError::Provider(error.to_string()))?;
-            return Ok((
-                nodes
-                    .into_iter()
-                    .map(|node| compound("node", vec![atom(node.id)]))
-                    .collect(),
-                exceeded,
-            ));
+        let Some(key) = predicate_key(goal) else {
+            return Ok((Vec::new(), false));
+        };
+        match (key.name.as_str(), key.arity) {
+            ("node", 1) => {
+                let (nodes, exceeded) = self
+                    .storage
+                    .get_all_nodes_bounded(limit)
+                    .map_err(provider_error)?;
+                Ok((
+                    nodes
+                        .into_iter()
+                        .map(|node| compound("node", vec![atom(node.id)]))
+                        .collect(),
+                    exceeded,
+                ))
+            }
+            ("edge", 3) => {
+                let (edges, exceeded) = self
+                    .storage
+                    .get_all_edges_bounded(limit)
+                    .map_err(provider_error)?;
+                Ok((edges.into_iter().map(edge_term).collect(), exceeded))
+            }
+            ("edge_id", 4) => {
+                let (edges, exceeded) = self
+                    .storage
+                    .get_all_edges_bounded(limit)
+                    .map_err(provider_error)?;
+                Ok((edges.into_iter().map(edge_id_term).collect(), exceeded))
+            }
+            ("label", 2) => {
+                let (nodes, exceeded) = self
+                    .storage
+                    .get_all_nodes_bounded(limit)
+                    .map_err(provider_error)?;
+                Ok((nodes.into_iter().flat_map(label_terms).collect(), exceeded))
+            }
+            ("property", 3) => self.bounded_property_facts(limit),
+            (name, 1) => {
+                let (nodes, exceeded) = self
+                    .storage
+                    .get_nodes_by_label_bounded(name, limit)
+                    .map_err(provider_error)?;
+                Ok((
+                    nodes
+                        .into_iter()
+                        .map(|node| label_shortcut_term(name, node))
+                        .collect(),
+                    exceeded,
+                ))
+            }
+            (name, 2) if name.starts_with("prop_") => {
+                self.bounded_property_shortcut_facts(name, limit)
+            }
+            (name, 2) => {
+                let (edges, exceeded) = self
+                    .storage
+                    .get_edges_by_type_bounded(name, limit)
+                    .map_err(provider_error)?;
+                Ok((edges.into_iter().map(edge_type_term).collect(), exceeded))
+            }
+            _ => Ok((self.facts_for_goal(goal)?, false)),
         }
-        Ok((self.facts_for_goal(goal)?, false))
     }
+}
+
+pub(crate) fn provider_error(error: impl std::fmt::Display) -> WamError {
+    WamError::Provider(error.to_string())
 }
 
 impl StorageFactProvider<'_> {
@@ -140,21 +195,21 @@ impl StorageFactProvider<'_> {
     }
 }
 
-fn label_terms(node: Node) -> Vec<Term> {
+pub(crate) fn label_terms(node: Node) -> Vec<Term> {
     node.labels
         .into_iter()
         .map(|label| compound("label", vec![atom(node.id.clone()), atom(label)]))
         .collect()
 }
 
-fn node_properties(node: Node) -> Vec<Term> {
+pub(crate) fn node_properties(node: Node) -> Vec<Term> {
     node.properties
         .into_iter()
         .map(|(key, value)| property_term(node.id.clone(), key, value))
         .collect()
 }
 
-fn edge_properties(edge: Edge) -> Vec<Term> {
+pub(crate) fn edge_properties(edge: Edge) -> Vec<Term> {
     edge.properties
         .into_iter()
         .map(|(key, value)| property_term(edge.id.clone(), key, value))
@@ -165,7 +220,7 @@ fn property_term(id: String, key: String, value: Value) -> Term {
     compound("property", vec![atom(id), atom(key), value_term(value)])
 }
 
-fn edge_id_term(edge: Edge) -> Term {
+pub(crate) fn edge_id_term(edge: Edge) -> Term {
     compound(
         "edge_id",
         vec![
@@ -177,22 +232,22 @@ fn edge_id_term(edge: Edge) -> Term {
     )
 }
 
-fn edge_term(edge: Edge) -> Term {
+pub(crate) fn edge_term(edge: Edge) -> Term {
     compound(
         "edge",
         vec![atom(edge.source), atom(edge.edge_type), atom(edge.target)],
     )
 }
 
-fn edge_type_term(edge: Edge) -> Term {
+pub(crate) fn edge_type_term(edge: Edge) -> Term {
     compound(edge.edge_type, vec![atom(edge.source), atom(edge.target)])
 }
 
-fn label_shortcut_term(label: &str, node: Node) -> Term {
+pub(crate) fn label_shortcut_term(label: &str, node: Node) -> Term {
     compound(label, vec![atom(node.id)])
 }
 
-fn node_property_shortcut_term(key: &str, node: Node) -> Option<Term> {
+pub(crate) fn node_property_shortcut_term(key: &str, node: Node) -> Option<Term> {
     node.properties.get(key).cloned().map(|value| {
         compound(
             format!("prop_{key}"),
@@ -201,7 +256,7 @@ fn node_property_shortcut_term(key: &str, node: Node) -> Option<Term> {
     })
 }
 
-fn edge_property_shortcut_term(key: &str, edge: Edge) -> Option<Term> {
+pub(crate) fn edge_property_shortcut_term(key: &str, edge: Edge) -> Option<Term> {
     edge.properties.get(key).cloned().map(|value| {
         compound(
             format!("prop_{key}"),
@@ -229,11 +284,11 @@ fn number_term(value: f64) -> Term {
     }
 }
 
-fn atom(value: impl Into<String>) -> Term {
+pub(crate) fn atom(value: impl Into<String>) -> Term {
     Term::Atom(value.into())
 }
 
-fn compound(name: impl Into<String>, args: Vec<Term>) -> Term {
+pub(crate) fn compound(name: impl Into<String>, args: Vec<Term>) -> Term {
     Term::Compound {
         name: name.into(),
         args,

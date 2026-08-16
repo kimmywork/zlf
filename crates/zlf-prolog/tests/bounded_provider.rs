@@ -133,3 +133,71 @@ fn default_limit_is_high_and_does_not_trip_small_queries() {
         .unwrap();
     assert_eq!(rows.len(), 1);
 }
+
+#[test]
+fn bounded_edge_type_scan_stops_early() {
+    let dir = tempfile::tempdir().unwrap();
+    let storage = Storage::open(dir.path().join("db")).unwrap();
+    let writer = StorageFactWriter::new(&storage);
+    for i in 0..20 {
+        writer
+            .apply_fact(
+                &PrologParser::parse_fact(&format!("edge(n{i}, next, n{}).", i + 1))
+                    .unwrap()
+                    .head,
+            )
+            .unwrap();
+    }
+
+    let mut runtime = WamRuntime::new(64);
+    runtime.set_external_answer_limit(10);
+    let provider = StorageFactProvider::new(&storage);
+
+    let error = runtime
+        .query_all_with_provider_and_storage(
+            &PrologParser::parse_term("next(X, Y)").unwrap(),
+            &provider,
+            &storage,
+        )
+        .unwrap_err();
+    match error {
+        WamError::ExternalAnswerLimit { name, count, .. } => {
+            assert_eq!(name, "next");
+            // Early termination: stopped at limit+1, not the full 20.
+            assert_eq!(count, 11);
+        }
+        other => panic!("expected ExternalAnswerLimit, got {other:?}"),
+    }
+}
+
+#[test]
+fn larger_workload_errors_without_materializing_everything() {
+    let dir = tempfile::tempdir().unwrap();
+    let storage = Storage::open(dir.path().join("db")).unwrap();
+    let writer = StorageFactWriter::new(&storage);
+    for i in 0..5_000 {
+        writer
+            .apply_fact(
+                &PrologParser::parse_fact(&format!("node(n{i})."))
+                    .unwrap()
+                    .head,
+            )
+            .unwrap();
+    }
+
+    let mut runtime = WamRuntime::new(64);
+    runtime.set_external_answer_limit(100);
+    let provider = StorageFactProvider::new(&storage);
+
+    let error = runtime
+        .query_all_with_provider_and_storage(
+            &PrologParser::parse_term("node(X)").unwrap(),
+            &provider,
+            &storage,
+        )
+        .unwrap_err();
+    assert!(matches!(
+        error,
+        WamError::ExternalAnswerLimit { limit: 100, .. }
+    ));
+}

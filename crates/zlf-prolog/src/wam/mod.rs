@@ -103,6 +103,8 @@ mod index_temporal_provider;
 mod index_vector_provider;
 #[path = "providers/introspection.rs"]
 pub mod introspection_provider;
+#[path = "providers/storage_bounded.rs"]
+mod storage_bounded;
 #[path = "providers/storage_goal.rs"]
 mod storage_goal;
 #[path = "providers/storage_property.rs"]

@@ -2,7 +2,7 @@
 
 **Updated:** 2026-07-15
 **Autonomy:** full
-**Current phase:** delivered (roadmap-stage9 S0/S1/S2a/S3a)
+**Current phase:** delivered (roadmap-stage9 S0/S1/S2/S3)
 
 ## Active Track
 
@@ -25,14 +25,12 @@ Primary source:
 - `2026-07-10-01-ncbi-taxonomy-scale` — delivered (workload/oracle infrastructure for S2–S4).
 - `2026-07-10-02-roadmap-stage9` S0 — capabilities, corpora, stress harness, disabled-feature baseline, proof-over-tabling (top-level).
 - `2026-07-10-02-roadmap-stage9` S1 — signed dependencies, SCC/strata, atomic rejection, tabled negation with completion gate, rule syntax fallback.
-- `2026-07-10-02-roadmap-stage9` S2a — mode declarations, conservative inference, three-state modes + origin, `mode/3` introspection, explain integration, reserved `mode` name.
-- `2026-07-10-02-roadmap-stage9` S3a — bounded external provider answer materialization with a typed `ExternalAnswerLimit` outcome (default 100k).
-- `2026-07-10-02-roadmap-stage9` S2b inc.1 — bounded provider iteration with real early termination (`scan_prefix_bounded`, `get_all_nodes_bounded`, `facts_for_goal_bounded` trait method + storage/composite overrides).
-- `2026-07-10-02-roadmap-stage9` S3b — bounded proof capture with a typed `ProofLimit` outcome (default 1M nodes).
+- `2026-07-10-02-roadmap-stage9` S2 — mode declarations, conservative inference, three-state modes + origin, introspection, explain integration, bounded provider iteration with early termination across all unbounded scans.
+- `2026-07-10-02-roadmap-stage9` S3 — external answer limit + proof-node limit with typed outcomes, plus a memory stress tier.
 
 ## Next Action
 
-S3c (memory metrics + stress tiers via the S0 harness) is next; S2b inc.2 (lazy choice-point re-fetch / streaming cursor) and extending `get_*_bounded` to the remaining scans are deferred follow-ups.
+S2/S3 are delivered. Remaining parent slices: S4 (delta table maintenance), then S5–S11 (optional modules). S4 requires its own child track (requirements → design review → implementation).
 
 ## Follow-ups (from delivery record)
 
