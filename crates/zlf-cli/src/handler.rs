@@ -14,6 +14,22 @@ pub(crate) async fn handle_request(request: Request, state: &AppState) -> Respon
     let config = ZlfConfig::load();
 
     match request {
+        Request::CodeInit { .. }
+        | Request::CodeIndex { .. }
+        | Request::CodeSync { .. }
+        | Request::CodeQuery { .. } => {
+            let db_path = config.db_path.clone();
+            if let Some(response) =
+                crate::code_handler::handle_code_request(&request, &db_path).await
+            {
+                response
+            } else {
+                Response::Error {
+                    code: "UNKNOWN_REQUEST".into(),
+                    message: "unhandled code request".into(),
+                }
+            }
+        }
         request if request.is_extended() => handle_mutation(request, &config.db_path, state).await,
         Request::Init { path } => {
             let path = path.unwrap_or_else(|| config.db_path.clone());
@@ -251,22 +267,6 @@ pub(crate) async fn handle_request(request: Request, state: &AppState) -> Respon
             config: embed_config,
         } => handle_embed(text, embed_config, &config).await,
         Request::Config { set, get } => handle_config(set, get, &config),
-        Request::CodeInit { .. }
-        | Request::CodeIndex { .. }
-        | Request::CodeSync { .. }
-        | Request::CodeQuery { .. } => {
-            let db_path = config.db_path.clone();
-            if let Some(response) =
-                crate::code_handler::handle_code_request(&request, &db_path).await
-            {
-                response
-            } else {
-                Response::Error {
-                    code: "UNKNOWN_REQUEST".into(),
-                    message: "unhandled code request".into(),
-                }
-            }
-        }
         _ => unreachable!("mutation requests are handled above"),
     }
 }
