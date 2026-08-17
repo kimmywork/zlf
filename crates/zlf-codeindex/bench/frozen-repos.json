@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "generated": [
+    {
+      "dataset": "generated-python-smoke-42",
+      "tier": "smoke",
+      "seed": 42,
+      "files": 1000,
+      "license": "MIT (generated test content, no external source)",
+      "generator_version": "1",
+      "content_checksum": "sha256:90ea025416ff74d4fd759127d02cd18c8c45897c27531f276d7c4a27ce1fffaf"
+    },
+    {
+      "dataset": "generated-python-mid-42",
+      "tier": "mid",
+      "seed": 42,
+      "files": 10000,
+      "license": "MIT (generated test content, no external source)",
+      "generator_version": "1",
+      "content_checksum": "sha256:588186e1aa2ac1d0bd31300e2a774eb359999d1400726d3a892755d99222c9e6"
+    }
+  ],
+  "public_repos": {
+    "policy": "Public repository entries require a frozen revision, license, manifest, and tree checksum; fetched only when ZLF_BENCH_FETCH=1. None are currently bundled; generated corpora above are the reproducible default evidence.",
+    "entries": []
+  }
+}

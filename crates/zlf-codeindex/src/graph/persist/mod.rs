@@ -9,7 +9,7 @@ use crate::graph::model::{
 };
 use props::{
     adjacency_rows, certainty_of, create_edge_if_absent, file_node, history_of, history_value,
-    module_node, owned_by, properties_equal, string_prop, string_props, symbol_node,
+    module_node, owned_by_any, properties_equal, string_prop, string_props, symbol_node,
 };
 use std::collections::HashSet;
 use zlf_core::{Edge, Node, Value, ZlfError};
@@ -101,21 +101,43 @@ impl<'a> GraphWriter<'a> {
 
     /// Delete every record owned by a file (edges first, then cascade).
     pub fn delete_file(&self, file_id: &str) -> GResult<DeleteStats> {
-        let mut edges = 0;
-        for edge in self.storage.get_all_edges().map_err(err)? {
-            if owned_by(&edge.properties, file_id) {
-                self.storage.delete_edge(&edge.id).map_err(err)?;
-                edges += 1;
+        self.delete_files(std::slice::from_ref(&file_id.to_string()))
+    }
+
+    /// Delete every record owned by any of the given files in two passes:
+    /// compute owned nodes and their incident edges from single scans, delete
+    /// edges, then delete the now-isolated nodes without per-node rescans.
+    pub fn delete_files(&self, file_ids: &[String]) -> GResult<DeleteStats> {
+        let owned: HashSet<&str> = file_ids.iter().map(String::as_str).collect();
+        let nodes = self.storage.get_all_nodes().map_err(err)?;
+        let owned_node_ids: HashSet<&str> = nodes
+            .iter()
+            .filter(|n| owned_by_any(&n.properties, &owned))
+            .map(|n| n.id.as_str())
+            .collect();
+        let edges = self.storage.get_all_edges().map_err(err)?;
+        let edge_ids: Vec<&str> = edges
+            .iter()
+            .filter(|e| {
+                owned_by_any(&e.properties, &owned)
+                    || owned_node_ids.contains(e.source.as_str())
+                    || owned_node_ids.contains(e.target.as_str())
+            })
+            .map(|e| e.id.as_str())
+            .collect();
+        let edge_count = edge_ids.len();
+        for edge_id in edge_ids {
+            self.storage.delete_edge(edge_id).map_err(err)?;
+        }
+        for node in &nodes {
+            if owned_node_ids.contains(node.id.as_str()) {
+                self.storage.delete_isolated_node(&node.id).map_err(err)?;
             }
         }
-        let mut nodes = 0;
-        for node in self.storage.get_all_nodes().map_err(err)? {
-            if owned_by(&node.properties, file_id) {
-                self.storage.delete_node(&node.id).map_err(err)?;
-                nodes += 1;
-            }
-        }
-        Ok(DeleteStats { edges, nodes })
+        Ok(DeleteStats {
+            edges: edge_count,
+            nodes: owned_node_ids.len(),
+        })
     }
 
     /// The stored fingerprint of a file node, if present.

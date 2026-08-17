@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "commit": "",
+  "dataset": "generated-python-smoke-42",
+  "tier": "smoke",
+  "files": 980,
+  "symbols": 2942,
+  "edges": 1962,
+  "initial_build_ms": 6396,
+  "incremental_ms": 1202,
+  "rebuild_ms": 5782,
+  "query_p50_ms": 1.567,
+  "query_p99_ms": 2.284,
+  "peak_rss_kib": 123168,
+  "disk_bytes": 15609733,
+  "stale_records_after_convergence": 0,
+  "correctness": { "source_range": "6/6", "relationships": "6/6" },
+  "bounded_query_quality": { "path_hits": 1, "caller_precision": 1.0 }
+}

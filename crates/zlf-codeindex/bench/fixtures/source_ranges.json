@@ -1,0 +1,31 @@
+{
+  "fixtures": [
+    {
+      "language": "python",
+      "file": "ranges.py",
+      "source": "def greet(name):\n    return name\n\ndef main():\n    greet(\"x\")\n",
+      "expected": [
+        { "name": "greet", "kind": "function", "start_line": 1, "start_column": 1 },
+        { "name": "main", "kind": "function", "start_line": 4, "start_column": 1 }
+      ]
+    },
+    {
+      "language": "python",
+      "file": "animal.py",
+      "source": "import os\n\n\nclass Animal:\n    def speak(self):\n        return \"hi\"\n",
+      "expected": [
+        { "name": "Animal", "kind": "type", "start_line": 4, "start_column": 1 },
+        { "name": "speak", "kind": "function", "start_line": 5, "start_column": 5 }
+      ]
+    },
+    {
+      "language": "rust",
+      "file": "lib.rs",
+      "source": "pub struct Point {\n    x: f64,\n    y: f64,\n}\n\npub fn distance(a: Point, b: Point) -> f64 {\n    0.0\n}\n",
+      "expected": [
+        { "name": "Point", "kind": "type", "start_line": 1, "start_column": 1 },
+        { "name": "distance", "kind": "function", "start_line": 6, "start_column": 1 }
+      ]
+    }
+  ]
+}

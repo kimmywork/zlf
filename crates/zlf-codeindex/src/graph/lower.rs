@@ -30,7 +30,7 @@ pub fn lower_file(repo_id: &str, generation: &FileGeneration, source: &[u8]) -> 
         &generation.symbols,
         &occurrences,
     );
-    let external_nodes = build_externals(repo_id, &generation.symbols, &occurrences);
+    let external_nodes = build_externals(repo_id, &generation.symbols, &occurrences, &symbols);
     let owns_nodes = owned_nodes(&file_id, &module_id, &symbols);
     let owns_edges = edges.iter().map(|e| e.id.clone()).collect();
 
@@ -253,17 +253,27 @@ fn build_externals(
     repo_id: &str,
     all_symbols: &[CodeSymbol],
     occurrences: &[Occurrence],
+    resolved: &[SymbolRecord],
 ) -> Vec<CodeNodeRecord> {
     let mut seen = std::collections::BTreeSet::new();
     let mut nodes = Vec::new();
+    // Imports always produce external targets...
     for name in all_symbols
         .iter()
         .filter(|s| s.kind == SymbolKind::Import)
         .map(|s| &s.name)
-        .chain(occurrences.iter().map(|o| &o.name))
     {
         if seen.insert(name.clone()) {
             nodes.push(external_node(repo_id, name));
+        }
+    }
+    // ...but occurrence targets resolved to local definitions must not.
+    for occ in occurrences {
+        if resolved.iter().any(|s| s.simple_name == occ.name) {
+            continue;
+        }
+        if seen.insert(occ.name.clone()) {
+            nodes.push(external_node(repo_id, &occ.name));
         }
     }
     nodes

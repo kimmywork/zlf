@@ -1,5 +1,5 @@
 ---
-status: pending
+status: done
 scope_type: stage
 created: 2026-07-15
 parent_id: 2026-07-15-01-code-indexing

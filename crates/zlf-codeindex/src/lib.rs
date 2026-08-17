@@ -5,6 +5,7 @@
 //! syntax-backed symbol/range extraction for ten languages.
 //! Stage 2 lowers those generations into the canonical code graph.
 
+pub mod bench;
 pub mod blob;
 pub mod discovery;
 pub mod enricher;

@@ -12,4 +12,4 @@
 | `2026-07-15-01-treesitter-ingestion` | Versioned parsers, repository discovery, syntax/symbol extraction, incremental file lifecycle | done |
 | `2026-07-15-02-code-graph` | Canonical code entities, source ranges, provenance, and structural/reference edges | done |
 | `2026-07-15-03-code-retrieval` | BM25 and bounded graph/Prolog code retrieval APIs | done |
-| `2026-07-15-04-code-benchmark` | Cross-language correctness, mutation, scale, resource, and query evidence | pending |
+| `2026-07-15-04-code-benchmark` | Cross-language correctness, mutation, scale, resource, and query evidence | done |

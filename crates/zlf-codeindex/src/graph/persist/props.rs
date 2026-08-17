@@ -6,7 +6,7 @@ use crate::graph::model::{
     LABEL_FILE, LABEL_MODULE, LABEL_SYMBOL,
 };
 use crate::symbol::SourceRange;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use zlf_core::{Edge, Node, Value};
 use zlf_storage::Storage;
 
@@ -152,11 +152,11 @@ pub(super) fn properties_equal(
     existing == want
 }
 
-pub(super) fn owned_by(props: &HashMap<String, Value>, file_id: &str) -> bool {
+pub(super) fn owned_by_any(props: &HashMap<String, Value>, ids: &HashSet<&str>) -> bool {
     props
         .get(OWNED_BY)
         .and_then(|v| v.as_string())
-        .map(|s| s == file_id)
+        .map(|s| ids.contains(s))
         .unwrap_or(false)
 }
 

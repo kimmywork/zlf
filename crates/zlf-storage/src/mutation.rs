@@ -102,6 +102,25 @@ impl Storage {
         Ok(sequences)
     }
 
+    /// Delete a node whose caller guarantees it has no incident edges,
+    /// without the cascade discovery scan (batch-friendly bulk deletes).
+    pub(crate) fn commit_isolated_node_delete(&self, node: &Node) -> Result<MutationSequence> {
+        let mut batch = WriteBatch::default();
+        let sequence = self
+            .latest_mutation_sequence()?
+            .checked_add(1)
+            .ok_or_else(|| ZlfError::Internal("mutation sequence exhausted".into()))?;
+        self.delete_node_records(&mut batch, node)?;
+        self.append_event_at(
+            &mut batch,
+            sequence,
+            EntityRef::Node(node.id.clone()),
+            MutationKind::Delete,
+        )?;
+        self.db.write(batch).map_err(internal)?;
+        Ok(sequence)
+    }
+
     fn delete_node_records(&self, batch: &mut WriteBatch, node: &Node) -> Result<()> {
         delete_node_indexes(batch, node)?;
         batch.delete(format!("node:{}", node.id));

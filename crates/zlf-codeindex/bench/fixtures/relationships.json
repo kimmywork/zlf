@@ -1,0 +1,22 @@
+{
+  "fixtures": [
+    {
+      "file": "main.py",
+      "source": "def greet(name):\n    return name\n\ndef main():\n    greet(\"x\")\n",
+      "edges": [
+        { "source": "main", "kind": "calls", "target": "greet" },
+        { "source": "_module", "kind": "contains", "target": "greet" },
+        { "source": "_module", "kind": "contains", "target": "main" }
+      ]
+    },
+    {
+      "file": "Calc.java",
+      "source": "class Calc {\n    int add(int a, int b) { return a + b; }\n    void run() { add(1, 2); }\n}\n",
+      "edges": [
+        { "source": "run", "kind": "calls", "target": "add" },
+        { "source": "Calc", "kind": "contains", "target": "add" },
+        { "source": "Calc", "kind": "contains", "target": "run" }
+      ]
+    }
+  ]
+}

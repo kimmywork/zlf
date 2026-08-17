@@ -158,6 +158,17 @@ impl Storage {
         Ok(true)
     }
 
+    /// Delete a node the caller guarantees has no incident edges (no cascade
+    /// discovery scan; batch-friendly for bulk supersession).
+    pub fn delete_isolated_node(&self, id: &str) -> Result<bool> {
+        let _guard = self.write_guard()?;
+        let node = self
+            .get_node(id)?
+            .ok_or_else(|| ZlfError::NodeNotFound(id.to_string()))?;
+        self.commit_isolated_node_delete(&node)?;
+        Ok(true)
+    }
+
     pub fn create_edge(&self, edge: Edge) -> Result<Edge> {
         if edge.edge_type.is_empty() {
             return Err(ZlfError::EmptyEdgeType);
