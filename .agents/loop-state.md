@@ -22,7 +22,6 @@ Primary source:
 | `2026-07-15-02-code-graph` | done — graph module: stable IDs, occurrence extraction, lowering, persist (upsert/supersede/projection/upgrade), contracts, Prolog fixtures |
 | `2026-07-15-03-code-retrieval` | done — symbol BM25, CodeQuery AST (Prolog + JSON), bounded traversal executor, Mermaid/PlantUML viz |
 | `2026-07-15-04-code-benchmark` | done — frozen manifest + checksums, correctness oracles (6/6), smoke/mid reports, convergence |
-| `2026-07-15-04-code-benchmark` | pending — correctness/mutation/scale/resource/query evidence |
 
 ## Paused Track
 

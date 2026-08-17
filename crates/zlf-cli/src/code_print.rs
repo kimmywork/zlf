@@ -22,7 +22,7 @@ pub(crate) fn print_reach(op: &str, result: &QueryResult<String>, graph: &CodeGr
         "op": op,
         "answers": result.answers.iter().map(|id| {
             if let Some(m) = meta_map.get(id.as_str()) {
-                serde_json::json!({"symbol_id": m.symbol_id, "name": m.name, "kind": m.kind, "language": m.language, "path": m.path, "qualified_name": m.qualified_name})
+                serde_json::json!({"symbol_id": m.symbol_id, "node_label": m.node_label, "name": m.name, "kind": m.kind, "language": m.language, "path": m.path, "qualified_name": m.qualified_name})
             } else {
                 serde_json::json!({"symbol_id": id})
             }
@@ -40,7 +40,7 @@ pub(crate) fn print_paths(result: &QueryResult<Vec<String>>, graph: &CodeGraph) 
         meta.iter().map(|m| (m.symbol_id.as_str(), m)).collect();
     let sym_meta = |id: &str| -> serde_json::Value {
         if let Some(m) = meta_map.get(id) {
-            serde_json::json!({"symbol_id": m.symbol_id, "name": m.name, "kind": m.kind, "language": m.language, "path": m.path, "qualified_name": m.qualified_name})
+            serde_json::json!({"symbol_id": m.symbol_id, "node_label": m.node_label, "name": m.name, "kind": m.kind, "language": m.language, "path": m.path, "qualified_name": m.qualified_name})
         } else {
             serde_json::json!({"symbol_id": id})
         }
@@ -61,7 +61,7 @@ pub(crate) fn print_cycles(result: &QueryResult<Vec<String>>, graph: &CodeGraph)
         meta.iter().map(|m| (m.symbol_id.as_str(), m)).collect();
     let sym_meta = |id: &str| -> serde_json::Value {
         if let Some(m) = meta_map.get(id) {
-            serde_json::json!({"symbol_id": m.symbol_id, "name": m.name, "kind": m.kind, "language": m.language, "path": m.path, "qualified_name": m.qualified_name})
+            serde_json::json!({"symbol_id": m.symbol_id, "node_label": m.node_label, "name": m.name, "kind": m.kind, "language": m.language, "path": m.path, "qualified_name": m.qualified_name})
         } else {
             serde_json::json!({"symbol_id": id})
         }

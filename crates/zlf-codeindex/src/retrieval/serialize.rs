@@ -27,7 +27,7 @@ pub fn reach_json(op: &str, result: QueryResult<String>, storage: &Storage) -> V
         "op": op,
         "answers": result.answers.iter().map(|id| {
             if let Some(m) = meta_map.get(id.as_str()) {
-                json!({"symbol_id": m.symbol_id, "name": m.name, "kind": m.kind, "language": m.language, "path": m.path, "qualified_name": m.qualified_name})
+                json!({"symbol_id": m.symbol_id, "node_label": m.node_label, "name": m.name, "kind": m.kind, "language": m.language, "path": m.path, "qualified_name": m.qualified_name})
             } else {
                 json!({"symbol_id": id})
             }
@@ -95,7 +95,7 @@ fn sym_meta_fn<'a>(storage: &'a Storage, ids: &[String]) -> impl Fn(&str) -> Val
         meta.into_iter().map(|m| (m.symbol_id.clone(), m)).collect();
     move |id: &str| -> Value {
         if let Some(m) = meta_map.get(id) {
-            json!({"symbol_id": m.symbol_id, "name": m.name, "kind": m.kind, "language": m.language, "path": m.path, "qualified_name": m.qualified_name})
+            json!({"symbol_id": m.symbol_id, "node_label": m.node_label, "name": m.name, "kind": m.kind, "language": m.language, "path": m.path, "qualified_name": m.qualified_name})
         } else {
             json!({"symbol_id": id})
         }
