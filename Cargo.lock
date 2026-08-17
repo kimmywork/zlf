@@ -3728,7 +3728,7 @@ dependencies = [
 
 [[package]]
 name = "zlf-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -3751,7 +3751,7 @@ dependencies = [
 
 [[package]]
 name = "zlf-codeindex"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "ignore",
  "libc",
@@ -3779,7 +3779,7 @@ dependencies = [
 
 [[package]]
 name = "zlf-config"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dirs",
  "serde",
@@ -3789,7 +3789,7 @@ dependencies = [
 
 [[package]]
 name = "zlf-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bincode",
  "chrono",
@@ -3800,7 +3800,7 @@ dependencies = [
 
 [[package]]
 name = "zlf-embed"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3814,7 +3814,7 @@ dependencies = [
 
 [[package]]
 name = "zlf-index"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bincode",
  "chrono",
@@ -3833,7 +3833,7 @@ dependencies = [
 
 [[package]]
 name = "zlf-prolog"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bincode",
  "chrono",
@@ -3849,7 +3849,7 @@ dependencies = [
 
 [[package]]
 name = "zlf-query"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "bincode",
@@ -3870,7 +3870,7 @@ dependencies = [
 
 [[package]]
 name = "zlf-storage"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bincode",
  "chrono",

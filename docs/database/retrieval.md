@@ -1,6 +1,6 @@
 # Database: Retrieval
 
-zlf layers three retrieval capabilities over the graph, all selected through an [IndexProfile](../index-profile.md).
+zlf layers four retrieval capabilities over the graph, all selected through an [IndexProfile](../index-profile.md).
 
 ## BM25
 
@@ -11,6 +11,32 @@ Full-text search via Tantivy with a pinned contract (`k1=1.2`, `b=0.75`, analyze
 ```
 
 Only fields selected by an active profile are indexed.
+
+## Code retrieval
+
+Symbol BM25 plus bounded graph composition over ingested repositories.
+No vector embedding required. The `code_symbol` analyzer does
+identifier-boundary subtokenization only (no ngram/fuzzy):
+
+```prolog
+? code_search("Dispatcher", 10, Symbol).
+? code_callers(Symbol, Caller, 8, Status).
+? code_callees(Symbol, Callee, 8, Status).
+? code_path(From, To, Path, Rank, Status).
+? code_cycle(Symbol, Cycle, Status).
+```
+
+`Status` is `ok` or `exhausted(budget)` — every request carries finite
+budgets and exhaustion is explicit.
+
+Ordinary Prolog joins compose with code facts:
+
+```prolog
+? code_symbol(S), prop_simple_name(S, "main"), code_calls(S, T).
+```
+
+The same `CodeQuery` AST backs both Prolog predicates and JSON/HTTP.
+See the full [code indexing guide](../code-indexing.md).
 
 ## Vector similarity
 

@@ -34,6 +34,40 @@ friend(X, Y) :- person(X), person(Y), knows(X, Y).
 
 Exit with `:quit`, `:exit`, or Ctrl-D. `:help` prints examples. A successful ground query has no variable bindings and prints as `[{}]`.
 
+## Code indexing quick start
+
+Turn a repository into queryable code symbols with no manifest required:
+
+```rust
+use zlf_codeindex::{CodeGraph, CodeRetrieval, IndexLifecycle, FileRef, Language};
+
+// Open the lifecycle and graph.
+let mut life = IndexLifecycle::open("./my-repo/index")?;
+let graph   = CodeGraph::open("./my-repo")?;
+
+// Discover files (respects nested .gitignore).
+let inv = zlf_codeindex::discover("src/".as_ref(), &Default::default());
+
+// Ingest all discovered files.
+for f in &inv.files {
+    let src = std::fs::read(&f.rel_path)?;
+    life.import_file(f, &src, &[])?;
+}
+
+// Sync into the graph.
+graph.sync("my-repo", &life)?;
+
+// Query via Prolog predicates or the Rust API.
+let retrieval = CodeRetrieval::new(graph.storage())?;
+let hits = retrieval.search("parse", 10, &Default::default(), 1000);
+```
+
+Supported languages: Java, C, C++, Python, Rust, JavaScript, TypeScript,
+Kotlin, Go, Swift. Vector embedding is not required.
+
+See the full [code indexing guide](code-indexing.md) for Prolog predicates,
+JSON/HTTP, the `CodeQuery` AST, and the benchmark harness.
+
 ## Configuration
 
 Configuration is loaded from `./zlf.json`, then `~/.zlf/config.json`, then environment overrides. The default:
