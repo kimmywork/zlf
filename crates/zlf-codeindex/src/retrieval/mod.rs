@@ -6,12 +6,15 @@ pub mod ast;
 pub mod executor;
 pub mod provider;
 pub mod search;
+pub mod serialize;
+pub mod symbol_meta;
 pub mod viz;
 
 use crate::graph::persist::GraphError;
 use crate::retrieval::executor::{reachable, shortest_paths, simple_cycles, TraversalGraph};
 use crate::retrieval::search::Hit;
-use serde_json::{json, Value};
+use crate::retrieval::serialize::{cycle_json, expand_json, path_json, reach_json, search_json};
+use serde_json::Value;
 use std::collections::HashSet;
 use zlf_storage::Storage;
 
@@ -131,6 +134,7 @@ impl<'a> CodeRetrieval<'a> {
 
     /// Execute any `CodeQuery` and serialize a uniform JSON result.
     pub fn execute(&self, query: &CodeQuery) -> Result<Value, RetrievalError> {
+        let storage = self.storage();
         Ok(match query {
             CodeQuery::Search {
                 query,
@@ -139,23 +143,25 @@ impl<'a> CodeRetrieval<'a> {
                 candidate_budget,
             } => search_json(self.search(query, *top_k, filters, *candidate_budget)),
             CodeQuery::Callers { symbol, budgets } => {
-                reach_json("callers", self.callers(symbol, *budgets))
+                reach_json("callers", self.callers(symbol, *budgets), storage)
             }
             CodeQuery::Callees { symbol, budgets } => {
-                reach_json("callees", self.callees(symbol, *budgets))
+                reach_json("callees", self.callees(symbol, *budgets), storage)
             }
             CodeQuery::Path {
                 from,
                 to,
                 top_n,
                 budgets,
-            } => path_json(self.paths(from, to, *top_n, *budgets, false)),
-            CodeQuery::Cycle { symbol, budgets } => cycle_json(self.cycles(symbol, *budgets)),
+            } => path_json(self.paths(from, to, *top_n, *budgets, false), storage),
+            CodeQuery::Cycle { symbol, budgets } => {
+                cycle_json(self.cycles(symbol, *budgets), storage)
+            }
             CodeQuery::Expand {
                 symbols,
                 edge_kinds,
                 budgets,
-            } => expand_json(self, symbols, edge_kinds, *budgets),
+            } => expand_json(self, symbols, edge_kinds, *budgets, storage),
         })
     }
 
@@ -209,52 +215,6 @@ fn expand_neighbors(
         }
         stack.push(target.clone());
     }
-}
-
-fn expand_json(
-    retrieval: &CodeRetrieval<'_>,
-    symbols: &[String],
-    edge_kinds: &[String],
-    budgets: CodeBudgets,
-) -> Value {
-    let kinds: Vec<&str> = edge_kinds.iter().map(String::as_str).collect();
-    reach_json("expand", retrieval.expand(symbols, &kinds, budgets))
-}
-
-fn search_json(result: crate::retrieval::ast::QueryResult<search::Hit>) -> Value {
-    json!({
-        "op": "search",
-        "answers": result.answers.iter().map(|h| json!({"symbol_id": h.symbol_id, "score": h.score})).collect::<Vec<_>>(),
-        "exhausted": exhaustion_json(&result.exhausted),
-    })
-}
-
-fn reach_json(op: &str, result: crate::retrieval::ast::QueryResult<String>) -> Value {
-    json!({
-        "op": op,
-        "answers": result.answers.iter().map(|s| json!({"symbol": s})).collect::<Vec<_>>(),
-        "exhausted": exhaustion_json(&result.exhausted),
-    })
-}
-
-fn path_json(result: crate::retrieval::ast::QueryResult<Vec<String>>) -> Value {
-    json!({
-        "op": "path",
-        "answers": result.answers.iter().map(|p| json!({"path": p})).collect::<Vec<_>>(),
-        "exhausted": exhaustion_json(&result.exhausted),
-    })
-}
-
-fn cycle_json(result: crate::retrieval::ast::QueryResult<Vec<String>>) -> Value {
-    json!({
-        "op": "cycle",
-        "answers": result.answers.iter().map(|c| json!({"cycle": c})).collect::<Vec<_>>(),
-        "exhausted": exhaustion_json(&result.exhausted),
-    })
-}
-
-fn exhaustion_json(exhausted: &[Exhaustion]) -> Vec<Value> {
-    exhausted.iter().map(|e| json!(e.as_str())).collect()
 }
 
 #[derive(Debug, thiserror::Error)]

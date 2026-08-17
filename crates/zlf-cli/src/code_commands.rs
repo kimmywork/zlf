@@ -3,7 +3,7 @@ use std::time::Instant;
 
 use anyhow::{Context, Result};
 use zlf_codeindex::{
-    discover, CodeBudgets, CodeGraph, CodeRetrieval, IndexLifecycle, QueryResult, SearchFilters,
+    discover, CodeBudgets, CodeGraph, CodeRetrieval, IndexLifecycle, SearchFilters,
 };
 
 use crate::cli::CodeSubcommand;
@@ -181,7 +181,7 @@ fn cmd_search(
         kinds: kind.map(|k| vec![k]).unwrap_or_default(),
     };
     let result = retrieval.search(&query, top_k, &filters, 1_000);
-    print_search(&result);
+    crate::code_print::print_search(&result);
     Ok(())
 }
 
@@ -194,7 +194,7 @@ fn cmd_callers(symbol: String, depth: usize, db: Option<String>) -> Result<()> {
         ..Default::default()
     };
     let result = retrieval.callers(&symbol, budgets);
-    print_reach("callers", &result);
+    crate::code_print::print_reach("callers", &result, &graph);
     Ok(())
 }
 
@@ -207,7 +207,7 @@ fn cmd_callees(symbol: String, depth: usize, db: Option<String>) -> Result<()> {
         ..Default::default()
     };
     let result = retrieval.callees(&symbol, budgets);
-    print_reach("callees", &result);
+    crate::code_print::print_reach("callees", &result, &graph);
     Ok(())
 }
 
@@ -226,11 +226,7 @@ fn cmd_path(
         ..Default::default()
     };
     let result = retrieval.paths(&from, &to, top_n, budgets, false);
-    print_result(serde_json::json!({
-        "op": "path",
-        "answers": result.answers.iter().map(|p| serde_json::json!({"path": p})).collect::<Vec<_>>(),
-        "exhausted": exhaustion_json(&result.exhausted),
-    }));
+    crate::code_print::print_paths(&result, &graph);
     Ok(())
 }
 
@@ -243,11 +239,7 @@ fn cmd_cycle(symbol: String, depth: usize, db: Option<String>) -> Result<()> {
         ..Default::default()
     };
     let result = retrieval.cycles(&symbol, budgets);
-    print_result(serde_json::json!({
-        "op": "cycle",
-        "answers": result.answers.iter().map(|c| serde_json::json!({"cycle": c})).collect::<Vec<_>>(),
-        "exhausted": exhaustion_json(&result.exhausted),
-    }));
+    crate::code_print::print_cycles(&result, &graph);
     Ok(())
 }
 
@@ -262,39 +254,6 @@ fn cmd_expand(symbols: String, kinds: String, depth: usize, db: Option<String>) 
     let sym_list: Vec<String> = symbols.split(',').map(|s| s.trim().to_string()).collect();
     let kind_list: Vec<&str> = kinds.split(',').map(str::trim).collect();
     let result = retrieval.expand(&sym_list, &kind_list, budgets);
-    print_result(serde_json::json!({
-        "op": "expand",
-        "answers": result.answers.iter().map(|s| serde_json::json!({"symbol": s})).collect::<Vec<_>>(),
-        "exhausted": exhaustion_json(&result.exhausted),
-    }));
+    crate::code_print::print_reach("expand", &result, &graph);
     Ok(())
-}
-
-fn print_search(result: &QueryResult<zlf_codeindex::retrieval::search::Hit>) {
-    print_result(serde_json::json!({
-        "op": "search",
-        "answers": result.answers.iter().map(|h| serde_json::json!({
-            "symbol_id": h.symbol_id, "score": h.score
-        })).collect::<Vec<_>>(),
-        "exhausted": exhaustion_json(&result.exhausted),
-    }));
-}
-
-fn print_reach(op: &str, result: &QueryResult<String>) {
-    print_result(serde_json::json!({
-        "op": op,
-        "answers": result.answers.iter().map(|s| serde_json::json!({"symbol": s})).collect::<Vec<_>>(),
-        "exhausted": exhaustion_json(&result.exhausted),
-    }));
-}
-
-fn print_result(value: serde_json::Value) {
-    println!("{}", serde_json::to_string_pretty(&value).unwrap());
-}
-
-fn exhaustion_json(exhausted: &[zlf_codeindex::Exhaustion]) -> Vec<serde_json::Value> {
-    exhausted
-        .iter()
-        .map(|e| serde_json::json!(e.as_str()))
-        .collect()
 }

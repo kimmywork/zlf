@@ -282,7 +282,7 @@ fn cli_code_callers() {
         .as_array()
         .unwrap()
         .iter()
-        .map(|a| a["symbol"].as_str().unwrap())
+        .map(|a| a["symbol_id"].as_str().unwrap())
         .collect();
     // main calls helper transitively.
     assert!(

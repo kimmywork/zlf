@@ -108,7 +108,7 @@ fn json_and_prolog_compile_to_the_same_ast() {
     assert_eq!(rows[0]["S"].as_str().unwrap(), json_callees.0.as_str());
     assert_eq!(
         rows[0]["C"].as_str().unwrap(),
-        json_callees.1["answers"][0]["symbol"].as_str().unwrap(),
+        json_callees.1["answers"][0]["symbol_id"].as_str().unwrap(),
         "Prolog and JSON produce equivalent ordered results"
     );
     assert!(json_callees.1["exhausted"].as_array().unwrap().is_empty());

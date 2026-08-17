@@ -5,6 +5,7 @@ use std::io::{self, BufRead, Write};
 mod cli;
 mod code_commands;
 mod code_handler;
+mod code_print;
 mod embed_commands;
 mod handler;
 mod io_data;

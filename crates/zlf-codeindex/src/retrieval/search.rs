@@ -28,11 +28,16 @@ pub struct SymbolDoc {
     pub path: String,
 }
 
-/// A ranked search hit.
+/// A ranked search hit with human-readable metadata.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Hit {
     pub symbol_id: String,
     pub score: f64,
+    pub name: String,
+    pub qualified_name: String,
+    pub kind: String,
+    pub language: String,
+    pub path: String,
 }
 
 /// Rebuildable BM25 index over symbol documents.
@@ -105,6 +110,11 @@ impl SymbolIndex {
                 scored.push(Hit {
                     symbol_id: doc.id.clone(),
                     score,
+                    name: doc.name.clone(),
+                    qualified_name: doc.qualified_name.clone(),
+                    kind: doc.kind.clone(),
+                    language: doc.language.clone(),
+                    path: doc.path.clone(),
                 });
             }
         }
