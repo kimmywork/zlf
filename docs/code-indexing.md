@@ -118,6 +118,50 @@ parses a JSON request and returns a uniform result shape:
 All requests carry `CodeBudgets` (depth, visited, edges, paths, timeout) and
 an `exhausted` vector reporting which budget was hit.
 
+## CLI
+
+```bash
+# Initialize (full build from a scan root).
+zlf code init --scan-root ./my-repo --db ./zlf-db --repo my-repo
+
+# Full rebuild (re-import every file).
+zlf code index --scan-root ./my-repo --db ./zlf-db --repo my-repo
+
+# Incremental sync (only changed/deleted files).
+zlf code sync --scan-root ./my-repo --db ./zlf-db --repo my-repo
+
+# Query.
+zlf code search "parse" --top-k 10 --kind function --lang python
+zlf code callers <symbol-id> --depth 8
+zlf code callees <symbol-id> --depth 8
+zlf code path <from> <to> --top-n 8 --depth 32
+zlf code cycle <symbol-id> --depth 8
+zlf code expand sym1,sym2 --kinds calls,imports --depth 8
+```
+
+All query subcommands print a uniform JSON result with `op`, `answers`, and
+`exhausted` fields.
+
+## HTTP API
+
+The same operations are available through the HTTP server (`zlf serve`):
+
+| Endpoint | Operation |
+|---|---|
+| `POST /api` `{"command":"code_init", ...}` | full build |
+| `POST /api` `{"command":"code_index", ...}` | full rebuild |
+| `POST /api` `{"command":"code_sync", ...}` | incremental sync |
+| `POST /api` `{"command":"code_query", "query":{...}}` | any `CodeQuery` |
+
+The `code_query` endpoint accepts the same `CodeQuery` JSON shape used by
+Prolog and the Rust API. All endpoints accept an optional `path` field
+(defaults to the server's configured `db_path`).
+
+```json
+{"command": "code_query", "query": {"op": "search", "query": "parse", "top_k": 10}}
+{"command": "code_query", "query": {"op": "callers", "symbol": "code:sym:...", "budgets": {"depth": 8}}}
+```
+
 ## Analyzer
 
 The `code_symbol` analyzer stores the normalized complete identifier plus
