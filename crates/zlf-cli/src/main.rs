@@ -3,6 +3,8 @@ use clap::Parser;
 use std::io::{self, BufRead, Write};
 
 mod cli;
+mod code_commands;
+mod code_handler;
 mod embed_commands;
 mod handler;
 mod io_data;
@@ -25,6 +27,7 @@ fn main() -> Result<()> {
         CliCommand::Stdio => run_stdio(),
         CliCommand::Repl { db_path } => run_repl(db_path.as_deref()),
         CliCommand::Serve { port } => run_server(port),
+        CliCommand::Code(sub) => code_commands::run_code(sub),
     }
 }
 

@@ -18,6 +18,7 @@ zlf-query = { path = "../zlf-query" }
 zlf-prolog = { path = "../zlf-prolog" }
 zlf-embed = { path = "../zlf-embed" }
 zlf-config = { path = "../zlf-config" }
+zlf-codeindex = { path = "../zlf-codeindex" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 anyhow = "1.0"

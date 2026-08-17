@@ -3740,6 +3740,7 @@ dependencies = [
  "tokio",
  "tokio-stream",
  "tower-http",
+ "zlf-codeindex",
  "zlf-config",
  "zlf-core",
  "zlf-embed",

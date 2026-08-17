@@ -128,6 +128,29 @@ pub(crate) enum Request {
         set: Option<ZlfConfig>,
         get: Option<bool>,
     },
+    #[serde(rename = "code_init")]
+    CodeInit {
+        path: Option<String>,
+        scan_root: String,
+        repo_id: Option<String>,
+    },
+    #[serde(rename = "code_index")]
+    CodeIndex {
+        path: Option<String>,
+        scan_root: String,
+        repo_id: Option<String>,
+    },
+    #[serde(rename = "code_sync")]
+    CodeSync {
+        path: Option<String>,
+        scan_root: String,
+        repo_id: Option<String>,
+    },
+    #[serde(rename = "code_query")]
+    CodeQuery {
+        path: Option<String>,
+        query: serde_json::Value,
+    },
 }
 
 impl Request {
@@ -146,6 +169,10 @@ impl Request {
                 | Self::ListIndexProfiles { .. }
                 | Self::IndexStatus { .. }
                 | Self::WaitIndexes { .. }
+                | Self::CodeInit { .. }
+                | Self::CodeIndex { .. }
+                | Self::CodeSync { .. }
+                | Self::CodeQuery { .. }
         )
     }
 }
