@@ -37,7 +37,8 @@ pub fn read_f32_batch(
             row.as_chunks::<4>()
                 .0
                 .iter()
-                .map(|value| f32::from_le_bytes(*value))
+                .copied()
+                .map(f32::from_le_bytes)
                 .collect()
         })
         .collect())
@@ -54,7 +55,8 @@ pub fn read_u16(path: &Path, count: usize) -> std::io::Result<Vec<u16>> {
         .as_chunks::<2>()
         .0
         .iter()
-        .map(|value| u16::from_le_bytes(*value))
+        .copied()
+        .map(u16::from_le_bytes)
         .collect())
 }
 
@@ -65,7 +67,8 @@ pub fn read_u32(path: &Path, count: usize) -> std::io::Result<Vec<u32>> {
         .as_chunks::<4>()
         .0
         .iter()
-        .map(|value| u32::from_le_bytes(*value))
+        .copied()
+        .map(u32::from_le_bytes)
         .collect())
 }
 

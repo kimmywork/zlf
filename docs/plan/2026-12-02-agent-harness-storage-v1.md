@@ -2,13 +2,13 @@
 status: proposed
 scope_type: standalone
 created: 2026-12-02
-version: 2
-reviewed: 2026-12-03
+version: 3
+reviewed: 2026-12-04
 review_sources: ["CodeRabbit PR#1", "Gemini PR#1"]
 decision: "RocksDB 仅作元数据/索引引擎；文件字节放独立 CAS 对象层；事件日志为唯一真相，fact / BM25 文档 / 快照树 / session_state 均为可重建投影。"
 ---
 
-# Agent Harness 存储底座改造方案 v1（v2：已吸收 Review）
+# Agent Harness 存储底座改造方案 v1（v2→v3：已吸收两轮 Review）
 
 > v2 修订说明：本版在 v1 基础上吸收 PR#1 的 CodeRabbit 7 条 + Gemini 4 条 blocking + 4 条改进 + 2 条 nit 建议，
 > 并对照当前源码逐条核实（见 **附录 A Review 处置** 与 **附录 B 代码准确性修正**）。
@@ -44,7 +44,7 @@ decision: "RocksDB 仅作元数据/索引引擎；文件字节放独立 CAS 对�
 - **原子提交点**：对象先写（内容寻址、幂等、临时文件 + `fsync` + 原子 `rename`），元数据在一个 RocksDB `WriteBatch` 里原子写；崩溃只留孤儿对象，由 GC 处理，不需要两阶段提交。
 - **不在日志写路径上做重活**：禁止在 `append_events` 中调用 `catch_up_indexes()`。
 - **不可变事件**：`event/5` 与全部 `event_*` 谓词 **reserved + 禁止 assert + 禁止 retract**；矛盾用失效事件（`event_invalidated/3`）表达，不删旧事件；`event:v2:*` 键禁止 `put_raw` 绕过。
-- **系统投影只读（用户态）**：`session_state/*` / `session_state_known/*` 等系统投影对用户**禁止 assert**；读放行；`session_state` 按 §4.6 允许 retract 重建（见 §4.4 与附录 A 冲突处置），`session_state_known` 不可 retract。
+- **系统投影只读（用户态）**：`session_state/*` / `session_state_known/*` 等系统投影对用户**禁止 assert + 禁止 retract**；读放行；**重建仅走显式 `ZlfDatabase::rebuild_session_state(scope, key)`（原子重放，不写 `fact.retract`，§4.4/§4.6）**，不暴露用户态 `retract(session_state(...))`。
 - **谓词分类拆分**：`is_reserved`（非 FactStore 承载、读时跳过）与 `is_projected_fact`（系统投影、读放行、用户不可写）是两回事，**不可混用**（见 §4.4 / 附录 B）。
 
 ## 2. 现状盘点
@@ -91,7 +91,7 @@ decision: "RocksDB 仅作元数据/索引引擎；文件字节放独立 CAS 对�
    │                                                      migration.* …；从不 compact）
    ├── 投影   FactStore          event/5 等谓词            结构化查询 + 规则 + join
    ├── 投影   session_state/6    区间版本状态              工作记忆 + as-of（事件时间轴）
-   ├── 投影   session_state_known/6 区间版本状态          as-of（事务时间轴 recorded_micros）
+   ├── 投影   session_state_known/8 双时态区间版本状态      as-of（event-time × recorded_micros）
    ├── 投影   BM25 / Vector      event_document/3 交叉引用  全文 / 语义检索（可 scope 过滤）
    └── 投影   快照树              tree:{hash}（派生缓存）   文件版本 + fork；权威副本是 CAS tree 对象
 
@@ -118,13 +118,14 @@ decision: "RocksDB 仅作元数据/索引引擎；文件字节放独立 CAS 对�
 1. **一次性迁移（migration）**：
    - 快照当前 `fact:v1:*`（`StorageFactStore::predicate_keys()` + `facts_for`），为每条产出 `kind="migration.fact.assert"` 事件（携带完整 `Term` bincode）；
    - 快照当前图（`node`/`edge`），产出 `kind="migration.graph.mutate"` 事件（携带实体完整快照 + op）；
-   - 迁移事件 `causation=None`，`recorded_micros`=迁移时间，`scope="migration"`；完成后写 `meta` 迁移水位，之后启用 append-only 模式；
-   - 已 compact 丢失的旧 `MutationEvent` 不要求恢复；迁移基于**当前存储快照**重新生成可重放事件。
+   - 迁移事件 `causation=None`，`recorded_micros`=迁移时间，`scope="migration"`；已 compact 丢失的旧 `MutationEvent` 不要求恢复；迁移基于**当前存储快照**重新生成可重放事件；
+   - **切换原子性 + 并发写窗口（round-2 CR#2 + G[1.4]#1）**：整个迁移必须在**持有 `Storage` 单写锁 `write_guard` 的同一临界区**内完成：**先 quiesce/阻塞一切常规 fact 写（`put_fact`/`delete_fact`）+ graph 写（`put_node`/`put_edge`/delete…）** → **再**拍 `fact:v1:*` + graph 快照（`StorageFactStore::predicate_keys()`+`facts_for` + graph snapshot）→ 写 `migration.*` 事件 → **写 `meta` 迁移完成水位** → **开启 event routing（append-only 事件化）**。**恢复常规写仅在「迁移水位已写 **且** event routing 已激活」两个条件都满足后**。否则快照开始后、append-only 生效前并发到达的写既不在迁移快照内、也不产出增量事件，重放会丢失。
 2. **此后每个 supported fact mutation 都产出可重放事件**（同 `WriteBatch` 原子写）：
    - FactStore：`kind="fact.assert"` / `kind="fact.retract"`，携带完整 `Term`（bincode）；
    - 图：`kind="graph.mutate"`，携带 entity + op + 变更后完整快照；
    - 系统投影（`event_*`/`session_state*`/`snapshot*`/`tree`）由 append 逻辑内部生成，不走用户态。
-3. **`put_raw` 收紧**：`validate_raw_key`（`zlf-storage/src/raw.rs`）在 `GRAPH_PREFIXES` 增加 `event:v2:`、`event:`、`fact:v1:`（fact 只能走 `put_fact`/`delete_fact`；`event:v2:*` 只能走 `append_events`）。非 fact 的原始键不属于可重放真相，明确排除在 fact 重建边界外。
+3. **`put_raw` 收紧 + 调用链衔接（round-2 G[2.1]）**：`validate_raw_key`（`zlf-storage/src/raw.rs`）在 `GRAPH_PREFIXES` 增加 `event:v2:`、`event:`、`fact:v1:`（`event:v2:*` 只能走 `append_events`）。非 fact 的原始键不属于可重放真相，明确排除在 fact 重建边界外。
+   - **关键**：当前 `StorageFactStore::put_fact` 用 `storage.put_raw(...)`、`delete_fact` 用 `storage.delete_raw(...)`。一旦 `validate_raw_key` 拦 `fact:v1:`，**`StorageFactStore::put_fact`/`delete_fact` 也会被一并拒绝**。改造后 **`StorageFactStore::put_fact`/`delete_fact` 不再调 `put_raw`/`delete_raw`**，改调 `zlf-storage` **新增受控写接口** `Storage::apply_fact_mutation_with_event(...)`（或复用 `append_raw_events_with_facts`），在 **`zlf-storage` 内部组装 `WriteBatch`，同时写 `fact:v1:*` + `event:v2:log` 的 `fact.assert`/`fact.retract` 事件**，对外彻底封死 `put_raw("fact:v1:...")` 旁路。`delete_raw(fact:v1:...)` 同样拦截，fact 删除走 `StorageFactStore::delete_fact`→受控接口。
 4. **fact-level invalidation**：fact.assert/fact.retract 与 graph 写一样，在写后 `refresh_registry()` + `table_manager.invalidate_facts(...)` / `invalidate_predicates(...)`（§4.3）。
 
 ## 4. 第一部分：Session 日志与事件存储
@@ -192,28 +193,39 @@ event:v2:meta:next                               -> be_u64(next_seq)         独
 - **分层职责**：
   - `zlf-storage`：公开原子批次原语 `Storage::append_raw_events_with_facts(...)`（或 `append_events_atomic`），内部 `pub(crate) write_guard` + 分配 `event:v2:meta:next` + `outbox` + `WriteBatch`；不引用 `Term`，接收已投影的原始 `(key, value)` 字节对。
   - `zlf-prolog`：`event_facts(&TemporalEvent) -> Vec<Term>` + `pub fn fact_storage_key(&Term) -> WamResult<Vec<u8>>`（抽出 `storage_key`+`canonical_identity`）+ `fact_storage_value`；把 fact 记录传入 storage 同一 `WriteBatch`。
-  - `zlf-query`：`ZlfDatabase::append_events(&[TemporalEvent]) -> Result<Vec<u64>>`（在单写锁下分配 seq、组装 facts、调 storage、提交后失效缓存）+ `read_events_after(cursor, scope?, kind?, limit)`。
+  - `zlf-query`：`ZlfDatabase::append_events(&[TemporalEvent]) -> Result<AppendOutcome, AppendError>`（在单写锁下分配 seq、组装 facts、调 storage、提交后失效缓存；**committed vs cache 分开**，见下）+ `ZlfDatabase::rebuild_session_state(scope, key)` + `read_events_after(cursor, scope?, kind?, limit)`。
 - **`zlf-storage` 可见性**（Gemini [1.2]）：当前 `write_guard`、`db`、`NEXT_SEQUENCE_KEY`、`outbox_key` 全 `pub(crate)`，`allocate_sequence` **不存在**（sequence 用 `latest_mutation_sequence()+1` + `next_mutation_sequence()` private）。**收敛为公开 API**，调用方不直接碰 `db`/`WriteBatch`/`outbox_key`。下文不再出现 `storage.write_guard()` / `storage.db` / `storage.allocate_sequence`。
 
 ```rust
 // ZlfDatabase::append_events（草图；真实层级见上）
-pub fn append_events(&self, events: &[TemporalEvent]) -> Result<Vec<u64>> {
+// round-2 CR#5 + G[1.3]：WriteBatch 已提交 vs 缓存失效失败 必须区分！
+pub fn append_events(&self, events: &[TemporalEvent]) -> Result<AppendOutcome, AppendError> {
     // storage 内部持 write_guard，单写者；不调 catch_up_indexes()
-    let assigned = self.storage.append_raw_events_with_facts(
+    let assigned = self.storage.append_raw_events_with_facts(   // ---- 一次原子 WriteBatch 提交 ----
         events,
-        |ev| event_facts(ev).into_iter()                       // zlf-prolog
+        |ev| event_facts(ev).into_iter()                        // zlf-prolog
             .map(|t| Ok((fact_storage_key(&t)?, fact_storage_value(&t)?)))
             .collect::<Result<Vec<_>>>(),
         |batch_ctx| { /* scope_tail / event_next / session_state / state_open / snapshot... */ },
-    )?;
-    // ---- 同 WriteBatch 原子提交 ----
-    // ---- 提交后缓存失效（Gemini [1.2]）----
-    let affected = event_predicates(&assigned);                // event/5, event_*, session_state/*, session_state_known/*, snapshot/*…
-    self.refresh_registry()?;                                  // registry::populate_registry(...)
-    self.table_manager.invalidate_predicates(&affected)?;      // 清除 :- table caused_by/2 等陈旧闭包
-    Ok(assigned.iter().map(|e| e.sequence).collect())
+    ).map_err(AppendError::NotCommitted)?;                       // 仅此类错误=未提交、可安全重试
+    let sequences: Vec<u64> = assigned.iter().map(|e| e.sequence).collect();
+    // ---- 提交后缓存失效（Gemini [1.2]）；失败不能让已提交 batch 看起来未提交 ----
+    let affected = event_predicates(&assigned);                 // event/5, event_*, session_state/*, session_state_known/*, snapshot/*…
+    let mut cache_refreshed = true;
+    if let Err(e) = self.refresh_registry() { cache_refreshed=false; mark_needs_refresh(); /* 下次查询入口重试 */ }
+    if let Err(e) = self.table_manager.invalidate_predicates(&affected) { cache_refreshed=false; mark_needs_refresh(); }
+    // 两选一返回：
+    //   Ok(AppendOutcome { sequences, cache_refreshed })                         // 已提交；cache_refreshed=false 表示需 recover_invalidation
+    //   或 Err(AppendError::CacheInvalidationFailed { committed_sequences: sequences, source })  // 已提交！不是 NotCommitted
+    Ok(AppendOutcome { sequences, cache_refreshed })
 }
 ```
+
+**append_events 结果/错误（round-2 CR#5 + G[1.3] blocking）**：
+- `WriteBatch`（含 `event:v2:log:{seq}` + `event:v2:meta:next` + fact + outbox）**提交成功后**，再做 `refresh_registry()` / `table_manager.invalidate_predicates(&affected)`；后两者用 `?` 直接抛会让调用方**误判未提交**、重试产生**重复事件**（新 seq）。**禁止**把「已提交 + 缓存失败」折叠成普通 `Err`。
+- 采纳两者之一：① **committed vs cache 分离**：`AppendOutcome{sequences, cache_refreshed}` 或 `AppendError::CacheInvalidationFailed { committed_sequences, source }`（**带回已分配 `sequences`**），`NotCommitted` 与 `CacheInvalidationFailed` 区分；② **dirty 自愈**：失败时置 `registry`/`table_manager` `needs_refresh=true`，**下次查询入口强制重试刷新**；`RocksTableBackend` 持久化表清理尽量**并入同一事务**或用 **dirty generation / stale flag** 延迟自愈。
+- **幂等/恢复**：重试 invalidation **不重新 append**；`append_events` 的 append 部分幂等（已提交不重复追加）；提供 `recover_invalidation()` / `rebuild_registry()`；调用方只对 `NotCommitted` 重试 append。
+- `append_events` 返回 `sequences`（即使 cache 失败也返回）。
 
 **`MutationEvent` / `MutationKind` 真实结构（Gemini nit；订正原 §4.3/§4.6/§6.1）**：
 
@@ -255,7 +267,7 @@ pub enum MutationKind {                 // 在 lifecycle.rs，不是 mutation.rs
 | `event_document(Seq, DocId, Field)` | BM25 交叉引用 | 从检索结果跳回事件 |
 | `event_invalidated(OldSeq, At, Reason)` | 失效（不删除） | as-of 审计，对齐 Graphiti「失效而非删除」 |
 | `session_state(Scope, Key, Value, Seq, From, To)` | 区间版本状态（事件时间轴） | §4.6；`To = null` 仍有效；**禁用户 assert**；retract 按下述处置 |
-| `session_state_known(Scope, Key, Value, Seq, RecordedFrom, RecordedTo)` | 区间版本状态（事务时间轴 `recorded_micros`） | 答「系统当时知道什么」；**禁用户 assert + 禁 retract**；不与 `session_state` 混用 |
+| `session_state_known(Scope, Key, Value, Seq, ValidFrom, ValidTo, RecordedFrom, RecordedTo)` | **双时态（bitemporal）区间版本状态**（event-time `ValidFrom/ValidTo` × transaction-time `RecordedFrom/RecordedTo`） | 答「在事务时间 KnownAt，系统所知该 `(Scope,Key)` 在 event-time `ValidT` 的状态」；**8 元**（Gemini round-2 [1.1] scheme A）；**禁用户 assert + 禁 retract**；不与 `session_state/6` 混用；保留 `recorded_micros` 轴 |
 | `snapshot/*`, `tree`, `blob`, `event_document/*`… | 其它系统投影 | reserved + readonly-user |
 
 **保护规则（CodeRabbit #2 + Gemini [1.1] blocking —— 关键修正）**：
@@ -272,7 +284,7 @@ pub fn is_projected_fact(key: &PredicateKey) -> bool {   // 新增
     (key.name == "event" && key.arity == 5)              // event/5 显式（"event_" 前缀不匹配 "event"！）
         || key.name.starts_with("event_")                // event_next/event_entity/event_payload/
                                                          // event_causation/event_document/event_invalidated/…
-        || key.name == "session_state" || key.name == "session_state_known"  // 系统投影名（session_state/6、session_state_known/6）
+        || key.name == "session_state" || key.name == "session_state_known"  // 系统投影名（session_state/6、session_state_known/8）
 }
 ```
 
@@ -283,7 +295,11 @@ pub fn is_projected_fact(key: &PredicateKey) -> bool {   // 新增
 - **内部写用纯函数生成键直接 `batch.put/delete`，不走用户态 `StorageRetract`**；区间闭合删除旧 open `session_state/6` 用 `batch.delete(old_key)`，`old_key` 由 `event:v2:state_open` 精确取出（§4.6）。
 - `event_*` 名义冲突：当前 `event_*` 非保留，新设计**保留整个 `event_*` 前缀**给系统；现有用户 `event_*` fact 需迁移改名（见迁移）。
 
-**Reviewer 冲突处置（`session_state` retract）**：CodeRabbit #2 + 原设计要求「`session_state/*` 可重建、保留 retract」；Gemini [1.1] 要求系统投影禁用户 assert + retract。采用折中：**`session_state/6` 禁用户 assert；读放行；内部用 `batch.delete`；用户级 `retract(session_state(...))` 作为显式重建 hook 允许（CR/原设计），但因可从 `event:v2:log` 重放，retract 不影响真相；`session_state_known/6` 禁 assert + 禁 retract。** Gemini 的更严格禁 retract 在此单点不采纳，已记录于附录 A。
+**Reviewer 冲突处置（`session_state` retract；round-2 CR + G[1.2] + 自洽修正）**：v1 用户态 retract、CR round-1「保留 session_state retract」、原设计 vs G[1.1]/G[1.2]「系统投影禁 assert+retract」以及 v2 内部「拦 `is_reserved||is_projected_fact` 禁 retract」**前后矛盾**。**统一拍板**：
+- **`session_state/6` 与 `session_state_known/8` 禁用户 assert + 禁用户 retract + 读放行**；`route_fact_write`/`route_retract` 统一拦 `is_reserved || is_projected_fact`；内部区间闭合用 `batch.delete`，**不走用户态 `StorageRetract`，不产生 `fact.retract(session_state(...))` 日志**（不污染唯一真相，§3.2）。
+- **重建 = 显式 `ZlfDatabase::rebuild_session_state(scope: Option<&str>, key: Option<&str>)`**（Rust API/CLI，非 Prolog `retract`）：在 `write_guard` 下从 `event:v2:log` 原子重算并**覆写 `fact:v1:session_state/6:*` + `event:v2:state_open:*`（+ session_state_known）**，重建完成前阻塞读取/不暴露悬空投影，再恢复读取；不与普通 retract 混淆。
+- event 家族（`event/5`+`event_*`）+ `session_state_known/8` 一律禁 assert+禁 retract。
+- round-2 **CR#1 + G[1.2]** 已采纳；原「session_state 允许 retract 重建 hook」**放弃**。
 
 **fact key 真实布局（订正 Gemini [1.3] 的描述）**：`fact:v1:{name_len}:{name}/{arity}:{identity}`，`identity` = **FNV-1a( canonical bincode(完整 Term) )**（`canonical_identity`/`logical_identity`，`fact_store.rs`），**没有 `arg1_hash`，不是 `fact:v1:session_state:6:{arg1_hash}:{term_hash}`**。`fact_storage_key` 必须与 `put_fact` 共用 `canonical_identity`，invalidation 才对齐。`fact_key::term_to_fact_key` 是另一回事（`FactKey::Logical{identity}` 用于 tabling invalidation）。
 
@@ -309,8 +325,11 @@ state_at(S, K, V, T) :-
     session_state(S, K, V, _, F, To), F =< T, (To == null ; T < To).
 
 % 事务时间轴：「当时系统知道什么」
-state_known_at(S, K, V, T) :-
-    session_state_known(S, K, V, _, F, To), F =< T, (To == null ; T < To).
+% round-2 [1.1] bitemporal：event-time ValidT × known-at recorded KnownAt
+state_known_at(S, K, V, ValidT, KnownAt) :-
+    session_state_known(S, K, V, _, VF, VT, RF, RT),
+    VF =< ValidT, (VT == null ; ValidT < VT),     % event-time validity
+    RF =< KnownAt, (RT == null ; KnownAt < RT).   % known at recorded time
 
 % 全文检索跳回事件
 ?- bm25("connection timeout", D, Score),
@@ -335,7 +354,10 @@ state_known_at(S, K, V, T) :-
    - 对「乱序插入到历史区间」的 `state_open` 维护，增量变复杂；此时退化到 (c)。
 2. **(c) order-insensitive 重建（最简正确）**：对受影响 `(scope,key)`，从 `event:v2:log` 重放该 key 的全部 state 事件，重新计算半开区间，**原子 replace 该 key 的所有 `session_state` 行**；对 event-time 乱序**天然正确**；event_next/scope_tail 仍 O(1)。代价是该 key 重扫。**默认推荐 (c) 作为正确性兜底**，(1) 作为性能优化。
 
-**(d) `session_state_known/6`（事务时间轴）**：当补录/修正事件到达时，`session_state`（事件时间轴）的旧区间被改写；`session_state_known` 记录**系统在 `recorded_micros` 上看到的版本**：每次修正关闭旧 known 区间（`RecordedTo=recorded`）并插入新 known 区间。`session_state_known` 走 `recorded_micros` 轴回答「当时系统知道什么」，**不受 event-time 乱序影响**。CR#3：保留 `session_state_known/6` 走 `recorded_micros` 轴。
+**(d) `session_state_known/8`（双时态 bitemporal；round-2 CR#3 + G[1.1]）**：当补录/修正事件到达时，`session_state`（事件时间轴）的旧区间被改写；原 v1 的 `session_state_known/6`（仅事务时间区间）**会在乱序补录历史事件时丢失「系统当时所知的 event-time 状态」**（例：`recorded=100` `A@20`→`A[20,∞)`；`recorded=200` 乱序 `B@10` 切分为 `B[10,20),A[20,∞)`，但 `at>=20` 当前值仍 `A`；6 元无法表达）。修正采 **scheme A（标准双时态 8 元）**：`session_state_known(Scope, Key, Value, Seq, ValidFrom, ValidTo, RecordedFrom, RecordedTo)`。
+- 每次 event-time 区间被**插入/切分/闭合**时，将受影响的旧双时态行标记 `RecordedTo=recorded_micros`，插入切分后的新行（`RecordedFrom=recorded_micros`,`RecordedTo=null`）；event-time 半开 `[ValidFrom,ValidTo)` + transaction-time 半开 `[RecordedFrom,RecordedTo)` 均不重叠、不产生 `From>To`。
+- **查询 `state_known_at(Scope, Key, Value, ValidT, KnownAtRecordedT)`**（round-2 G[1.1]；5 参数 `state_known_at/5`，非原 `state_known_at/4`）；保留 `recorded_micros` 轴回答「在事务时间 KnownAt，系统所知 event-time ValidT 的状态」；**仅切分历史区间、未改变当前开区间胜出值时，不关闭当前 known 区间**。
+- **若坚持 6 元**（scheme B），须收敛语义为「事务时间 T 当下、系统所知 `(Scope,Key)` 最新 event-time 末端 current tip 胜出值」，并在 `at_micros < old_from`（不改 current tip）时不关闭当前 known 区间；但**推荐 scheme A**。
 
 **(e) 单调性**：不要求 `at_micros` 全局单调（CR#3 要求支持乱序）；`recorded_micros`/`sequence` 单调。若产品选择禁止乱序，则须 `at_micros` 单调不减 + 否则 `InvalidValidTimeOrder`（Gemini [1.3] 提供的两条路线之一）——**本设计选「乱序插入/切分」，不拒绝**。
 
@@ -356,7 +378,7 @@ scope:     每个文档/向量记录写入 scope 字段（§6.3/§9.6）；检�
 
 ### 4.8 受影响谓词与缓存失效（tabling / registry）
 
-append 写入的谓词集合 `affected`（至少 `event/5`、`event_next/3`、`event_entity/3`、`event_payload/3`、`event_causation/3`、`event_document/3`、`event_invalidated/3`、`session_state/6`、`session_state_known/6`、`snapshot/*`…）。提交后 `refresh_registry()` + `table_manager.invalidate_predicates(&affected)`（+ fact-level `invalidate_facts`）。否则 `:- table caused_by/2.` 的 `RocksTableBackend` 持久化闭包**永不失效**（Gemini [1.2]）。对照现有 `zlf-query::mutation`/`table`：`refresh_after_mutation` / `finish_property_mutation` / `invalidate_fact` / `invalidate_predicates`。（Gemini 引用 `execute_mutations` @ `zlf-query/lib.rs`，实际拆在 `mutation.rs`/`table.rs`。）
+append 写入的谓词集合 `affected`（至少 `event/5`、`event_next/3`、`event_entity/3`、`event_payload/3`、`event_causation/3`、`event_document/3`、`event_invalidated/3`、`session_state/6`、`session_state_known/8`、`snapshot/*`…）。提交后 `refresh_registry()` + `table_manager.invalidate_predicates(&affected)`（+ fact-level `invalidate_facts`）。否则 `:- table caused_by/2.` 的 `RocksTableBackend` 持久化闭包**永不失效**（Gemini [1.2]）。对照现有 `zlf-query::mutation`/`table`：`refresh_after_mutation` / `finish_property_mutation` / `invalidate_fact` / `invalidate_predicates`。（Gemini 引用 `execute_mutations` @ `zlf-query/lib.rs`，实际拆在 `mutation.rs`/`table.rs`。）
 
 ## 5. 第二部分：带快照的对象存储
 
@@ -383,9 +405,9 @@ branch:{name}              -> snapshot_id
 1. 写**同分区临时文件** `<db>/objects/tmp/{uuid}.tmp`；
 2. 写完 `file.sync_all()`（fsync 字节）；
 3. `std::fs::rename(tmp, final)` **原子发布**到 `<db>/objects/{hash[0..2]}/{hash[2..4]}/{hash}`；
-4. （best-effort）fsync 父目录；
+4. **fsync 目录项（必选，非 best-effort；round-2 CR#4 + G[1.4]#2）**：`file.sync_all()` 只保证文件数据+inode 落盘；`rename(tmp,final)` 改的是**目标目录项**，首次创建的 `{hash[0..2]}/{hash[2..4]}` 分片父目录也是新目录项。必须**成功 `sync_all()`（fsync）目标目录 + 每一个新创建的父目录**后才继续；**任何必选同步失败则不提交 snapshot 元数据**（避免 RocksDB WAL 已提交 `snapshot:{id}` 但 CAS 目录项掉电回滚丢失 → `checkout` 对象缺失）。Linux/macOS（ext4/xfs/APFS）均适用；非 Unix 平台按其目录 flush 语义。
 5. **只有完整对象存在才计为「已存在」**：若 `final` 已存在，**校验长度 + hash** 后幂等跳过；**绝不**因文件名存在而跳过不完整对象；临时文件崩溃残留由 GC 清理 `tmp/`。
-- 元数据 `WriteBatch` **在对象完整发布之后**提交；不发布引用未完整对象的 snapshot。
+- **元数据 `WriteBatch` 必须在对象完整发布 + 目录项持久化成功之后提交**；不发布引用未完整对象的 snapshot；**durable directory entries before committing metadata**。
 
 **(b) 读取校验**：按 hash 读回，可选校验哈希；hash 不匹配 → 报错（§7.2「完整性校验」）。`blob:{hash}` 只在对象完整后写。
 
@@ -435,11 +457,11 @@ branch:{name}              -> snapshot_id
 
 | 记忆类型 | zlf 承载 | 现成接口 |
 |---|---|---|
-| 情景记忆（发生过什么） | event log + 时序索引 | `event/5`、`event_payload/3`、`event_causation/3`、`temporal_on/between`、`state_at/4`、`state_known_at/4` |
+| 情景记忆（发生过什么） | event log + 时序索引 | `event/5`、`event_payload/3`、`event_causation/3`、`temporal_on/between`、`state_at/4`、`state_known_at/5` |
 | 语义记忆（实体/关系） | 属性图 + FactStore + 编译规则 | `node/label/property/edge`、P/3+ 逻辑事实、`StorageRuleStore` |
 | 检索记忆（文档/语义相似） | Tantivy BM25 + exact/HNSW 向量 | `bm25/3`、`vector_similar/3`、`retrieve/4`、`code_search`；**scope filter** |
 | 程序性记忆（怎么做） | 持久化编译规则 | `store_rule` / `StorageRuleStore` / tabling |
-| 工作记忆（当前状态） | `session_state/6` 投影 | `state_at/4`、`state_known_at/4` |
+| 工作记忆（当前状态） | `session_state/6` 投影 | `state_at/4`、`state_known_at/5` |
 
 ### 6.2 现有检索能力
 
@@ -500,7 +522,7 @@ zlf 可当记忆系统的**存储与查询内核**，不能当开箱即用的记
 | 阶段 | 内容 | 规模 | 估计 |
 |---|---|---|---|
 | P0-1 | 通用事件 + 日志键族 + `append_events` / `read_after` + fact 投影 + **fact.assert/fact.retract/graph.mutate + 迁移** + 缓存失效 | ~300 行 | 4–5 天 |
-| P0-2 | `session_state/6` + `session_state_known/6` + `state_at/4` + `state_known_at/4` + `event_next/3` + `scope_tail` + `state_open` + `event_causation/3` + reserved/`is_projected_fact`/retract 保护 | ~180 行 | 1–2 天 |
+| P0-2 | `session_state/6` + `session_state_known/8` + `state_at/4` + `state_known_at/5` + `event_next/3` + `scope_tail` + `state_open` + `event_causation/3` + reserved/`is_projected_fact`/retract 保护 | ~180 行 | 1–2 天 |
 | P0-3 | 快照元数据 + 整文件 CAS + **CAS tree 对象** + `fork/checkout/commit/diff` + **CAS 原子落盘 + 路径安全** + `snapshot.fork`/`branch.update` 事件 | ~420 行 | 3–4 天 |
 | P1-1 | `EventDocumentTarget`（BM25 文档投影）+ **scope 过滤** | ~250 行 | 2 天 |
 | P1-2 | `checkpoint`（RocksDB + CAS + 独立库 + restore）+ **GC in-flight** + tail 订阅 + 会话注册表 + 断点续跑 fact | ~300 行 | 2–3 天 |
@@ -515,10 +537,11 @@ zlf-core
 zlf-storage
   src/lifecycle.rs        MutationKind::EventAppended { event_sequence }   （MutationKind/MutationEvent 在 lifecycle.rs，非 mutation.rs）
                           （create_checkpoint / checkpoint + CAS；当前不存在）
-  src/raw.rs              GRAPH_PREFIXES += event:v2: / event: / fact:v1:   （禁 put_raw 绕过）
+  src/raw.rs              GRAPH_PREFIXES += event:v2: / event: / fact:v1:   （禁 put_raw/delete_raw 绕过；fact 走受控接口；§3.2 G2-2.1）
   src/outbox.rs           复用 outbox；event seq 用 event:v2:meta:next（独立；不复用 NEXT_SEQUENCE_KEY）
   src/event_log.rs        append_raw_events_with_facts / append_events_atomic（新；pub write_guard 内部；不暴露 db/WriteBatch/outbox_key；
                           不引用 zlf_prolog::Term；接收投影字节对）
+  src/fact.rs             apply_fact_mutation_with_event（新受控 fact 写；同 WriteBatch 写 fact:v1:* + fact.assert/fact.retract；round-2 G2-2.1）
   src/bulk.rs             hex（pub(crate)；或下沉 zlf-core）
   src/lib.rs              公开 write_guard→封装 / 单写 API
 
@@ -526,10 +549,12 @@ zlf-prolog
   src/wam/storage/fact_store.rs         pub fact_storage_key + canonical_identity；
                                         is_reserved（原样）+ is_projected_fact（新）；
                                         （当前事实 key = fact:v1:{name_len}:{name}/{arity}:{identity}）
+                                        （round-2 G2-2.1：不再用 put_raw/delete_raw；改调 zlf-storage 受控 apply_fact_mutation_with_event；
+                                          同 WriteBatch 写 fact:v1:* + event:v2 fact.assert/fact.retract）
   src/wam/storage/fact_key.rs           term_to_fact_key 仅过滤 is_reserved（放行 is_projected_fact）
   src/wam/storage/fact_routing.rs       route_fact_write/route_retract 拦 is_reserved||is_projected_fact；
                                         禁 assert/retract event/5 + event_* + session_state/* + session_state_known/*
-  src/wam/storage/storage_retract.rs    内部区间闭合用 batch.delete（不走用户态）
+  src/wam/storage/storage_retract.rs    内部区间闭合用 batch.delete（不走用户态）；禁用户 retract session_state/* + session_state_known/*；不产 fact.retract(session_state)
   src/wam/providers/fact_store_provider.rs  facts_for 仅 is_reserved（放行 projected）；
                                         **FactStoreProvider 覆盖 facts_for_goal_bounded**（Gemini [2.1]）
   src/wam/metadata/predicate_catalog.rs / predicate_registry.rs
@@ -542,7 +567,9 @@ zlf-index
   （**不**在 zlf-index 放 append_events；zlf-index 不依赖 zlf-storage）
 
 zlf-query
-  src/lib.rs                            ZlfDatabase::append_events / read_events_after；refresh_registry；is_logical_fact_head 加 is_projected_fact
+  src/lib.rs                            ZlfDatabase::append_events（AppendOutcome/AppendError；committed vs cache；§4.3）/
+                                        read_events_after；rebuild_session_state（原子重建 session_state+session_state_known+state_open；§4.4）；
+                                        refresh_registry；recover_invalidation；is_logical_fact_head 加 is_projected_fact
   src/table.rs / mutation.rs            invalidate_predicates / invalidate_facts / refresh_after_mutation（对齐）
   src/event_document_target.rs          BM25 投影（新）+ scope
   src/registry.rs                       populate_registry 注册 projected 谓词
@@ -557,8 +584,8 @@ zlf-cli
 
 1. seq 连续且 reopen 后从下一个续写；并发写序号唯一（复用 `tests/lifecycle.rs` 模式）；`event:v2:meta:next` 原子。
 2. 事件 fact 可被 Prolog 查询并与 `node/edge` join；`event_next/3` 按 **seq** 序回放；`event_causation/3` + `:-table caused_by/2.` 正确且**写后 invalidation 不读到陈旧闭包**。
-3. `retract(event(...))` 与 `assertz(event(...))` 被拒；`event/5` + `event_*` + `session_state_known/*` 不可用户 assert/retract；`event_invalidated` 后 as-of 返回历史值；`session_state` 禁用户 assert。
-4. **乱序 event-time**：`A[20,null)` 补录 `B@10` → `B[10,20),A[20,null)`；不产生 `From>To`；`session_state_known` 走 `recorded_micros` 不受 event-time 乱序影响；同 batch 多条同 `(scope,key)` 正确。
+3. `retract(event(...))` 与 `assertz(event(...))` 被拒；`event/5` + `event_*` + `session_state/*` + `session_state_known/*` 不可用户 assert/retract；`event_invalidated` 后 as-of 返回历史值；重建走 `rebuild_session_state`。
+4. **乱序 event-time**：`A[20,null)` 补录 `B@10` → `B[10,20),A[20,null)`；不产生 `From>To`；`session_state_known/8` 双时态：event-time 切分 + `recorded_micros` 事务轴；保留历史 event-time 有效性；仅切分历史不关闭 current tip；`state_known_at/5`；同 batch 多条同 `(scope,key)` 正确。
 5. `fork` 后两分支互不干扰；`checkout` 还原字节与 mode；`diff` 正确；**fork/branch 事件可重放**；**tree 仅 CAS + log 可重建 projection**；**no-op elision**。
 6. **CAS 崩溃注入**：临时文件 + `fsync` + 原子 `rename`；partial final 不被当作完整；**in-flight 对象不被 GC sweep**；孤儿对象被 GC；CAS 读回校验失败可检测；`tmp/` 清理。
 7. **checkout 路径安全**：拒 `..`/绝对路径；跳过 `.zlf/`/`.git/`/`<db>`/白名单；symlink 不逃逸。
@@ -593,7 +620,16 @@ error: using `chunks_exact` with a constant chunk size
 - `read_f32_batch`：`row.as_chunks::<4>().0.iter().map(|v| f32::from_le_bytes(*v))`；外层 `.chunks_exact(dimension*4)`（非常量）保留；
 - `read_u16`：`.as_chunks::<2>().0.iter().map(|v| u16::from_le_bytes(*v))`；
 - `read_u32`：`.as_chunks::<4>().0.iter().map(|v| u32::from_le_bytes(*v))`；
-（`as_chunks` 稳定于 Rust 1.88；CI stable 1.100.0；本地 1.91.1 验证 `cargo clippy --workspace --all-targets -- -D warnings -W clippy::too_many_lines` 全绿。）
+（`as_chunks` 稳定于 Rust 1.88；CI stable 1.100.0；本地 1.91.1 + **1.100.0** 均验证 `cargo +1.100.0 clippy --workspace --all-targets -- -D warnings -W clippy::too_many_lines` 全绿。）
+- **进一步简化（round-2 nit）**：`.as_chunks::<N>().0.iter().copied().map(uN::from_le_bytes).collect()`（省闭包解引用；f32/u16/u32 同理）。
+
+**第二处 Clippy（`clippy::filter_next`，rust 1.100.0；commit `e1a7937`；round-2 nit 补记）**：
+```text
+error: called `filter(..).next_back()` on an `DoubleEndedIterator`
+  --> crates/zlf-codeindex/src/graph/occurrence.rs:171:5
+= help: use `.rfind(..)` instead
+```
+**修复（已落地）**：`clean_identifier` `raw.trim().split(['.', ':']).filter(|s| !s.is_empty()).next_back()` → `raw.trim().split(['.', ':']).rfind(|s| !s.is_empty())`（`Split` 为 `DoubleEndedIterator`，行为等价）。**已用 `cargo +1.100.0 clippy --workspace ... -D warnings` 全 workspace 验证全绿。**
 
 **另**：`cargo::unused_dependencies` warn（非 `-D` 失败）：`zlf-core` 未用 `bincode`、`zlf-embed` 未用 `anyhow`；可另行清理，不阻断。
 
@@ -641,7 +677,7 @@ error: using `chunks_exact` with a constant chunk size
 
 ### Reviewer 之间的冲突处置
 
-1. **`session_state` 可否 retract**：CR#2「保留 session_state retract」+ 原设计 vs G[1.1]「系统投影禁 assert/retract」。**采折中**：禁用户 **assert**；**`session_state/6` 允许用户 retract 作显式重建 hook**（CR/原设计；因可从 log 重放不影响真相；内部 `batch.delete`）；`session_state_known/6` 禁 assert+禁 retract；event 家族全禁。
+1. **`session_state` 可否 retract**：CR round-1「保留 session_state retract」+ 原设计 vs G[1.1]/G[1.2]「系统投影禁 assert+retract」+ round-2 CR#1「允许 retract 必须原子重建 + 修 `state_open`」+ v2 内部「拦 is_projected_fact 禁 retract」自相矛盾。**统一**：`session_state/6`+`session_state_known/8` 禁用户 assert+禁用户 retract；内部 `batch.delete`；**显式 `ZlfDatabase::rebuild_session_state(scope,key)` 原子重建**（不写 `fact.retract`，修 `state_open`，重建前不暴露）；event 家族全禁；round-1 的「session_state 允许 retract」**放弃**。
 2. **`is_reserved` vs `is_projected_fact`**：原 v1 §4.4「event_* reserved + 进 is_reserved」vs G[1.1]「不可塞 is_reserved 否则读空」。**采 G[1.1]**，并在 CR#2 基础上显式 event/5。**订正**原 v1 §4.4/§8.1。
 3. **event-time 乱序**：CR#3「插入 event-time 位置不关闭后续」vs G[1.3]「要求 monotonic 或插入/切分」。**采 CR#3 + G 插入/切分**，不拒绝；`session_state_known` 用 `recorded_micros`。
 4. **谓词命名**：原 v1 `event_caused_by`(§4.3) vs `event_causation`(§4.4/§4.5/§6.1) vs G `event_caused_by`。**统一 `event_causation/3`**。
@@ -650,23 +686,54 @@ error: using `chunks_exact` with a constant chunk size
 7. **FUSE**：两者均同意 P0 不引入。**采**。
 8. **日志 DB**：两者均同意主库 + CF，不拆两库。**采**。
 
+### 附录 A.2 round-2 Review 处置（commit `b782297`→`e1a7937` 后 CodeRabbit + Gemini 再审）
+
+**Gemini round-2 复核**：确认 round-1 的 [1.1]–[1.4]/[2.1]–[2.4]/N1/N2 全部在 v2 闭环；对照源码验证 `is_reserved`、fact key、crate 图、`MutationKind`、`checkpoint` 等订正；**新提**下列项，v2.x 已采纳。
+
+#### round-2 CodeRabbit（5）
+
+| # | 标题 | v2 问题 | 处置 |
+|---|---|---|---|
+| CR2-1 | Rebuild projection when user retract allowed | session_state retract 与原子重建/`state_open` 不一致 | **统一禁用户 retract + `rebuild_session_state` 原子重建**（§4.4）；保留 session_state_known 禁 retract |
+| CR2-2 | Exclude writes throughout migration and cutover | 迁移期间并发写丢失 | `write_guard` 临界区 + quiesce fact/graph 写 + 双条件恢复（§3.2） |
+| CR2-3 | Preserve event-time intervals in transaction-time history | session_state_known 缺 event-time 维度 | **bitemporal `session_state_known/8`** + `state_known_at/5`（§4.4/§4.6） |
+| CR2-4 | Require durable directory entries before committing metadata | parent-dir fsync best-effort | **必选 fsync 目标目录 + 每个新建父目录，失败不提交元数据**（§5.2a） |
+| CR2-5 | Do not report append as uncommitted after cache failure | cache 失败折叠成 Err→重复 append | **committed vs cache 分离 / `AppendError::CacheInvalidationFailed` + `sequences` + `needs_refresh` 自愈 + 幂等 retry**（§4.3） |
+
+#### round-2 Gemini
+
+| # | 标题 | 处置 |
+|---|---|---|
+| G2-1.1 | session_state_known/6 缺 event-time 维度 | **scheme A `session_state_known/8` bitemporal** + `state_known_at/5`；scheme B 备选（§4.6d） |
+| G2-1.2 | user retract(session_state) 悬空 + `state_open` 失步 + `fact.retract` 污染 | **统一禁用户 retract；`rebuild_session_state`；不写 `fact.retract`；修 `state_open`；重建前不暴露**（§4.4）；并解 round-2 CR + v2 自相矛盾 |
+| G2-1.3 | append_events 提交后 cache 失败误判未提交→重复 | 同 CR2-5；`needs_refresh` / `AppendError::CacheInvalidationFailed{committed_sequences}` / 并入事务 / dirty generation（§4.3） |
+| G2-1.4 | migration 并发窗口 + CAS parent fsync | 同 CR2-2 + CR2-4（§3.2 + §5.2a） |
+| G2-2.1 | `fact:v1:` 拦截与 `StorageFactStore::put_fact`/`delete_fact` 用 `put_raw`/`delete_raw` 冲突 | **`StorageFactStore` 改调 `Storage::apply_fact_mutation_with_event`/`append_raw_events_with_facts`；`zlf-storage` 内组 `WriteBatch` 同时写 `fact:v1:*`+event；封死 raw 旁路**（§3.2 + §8.1 + 附录 B） |
+| nit | `.copied().map(uN::from_le_bytes)` | §10；代码已简化 |
+| nit | §10 补 `filter_next`（`e1a7937`） | §10 |
+
+#### round-2 冲突处置补充
+
+- **`session_state_known` arity**：round-1 的 `session_state_known/6`（仅 recorded 区间）被 round-2 CR#3 + G2-1.1 证明不足 → **升 `session_state_known/8` bitemporal**；保留 `recorded_micros` 轴；`is_projected_fact` 按 name 匹配不受影响；迁移/重建边界 `fact:v1:session_state_known*`。
+- **`session_state` retract**：放弃 round-1 的「允许 retract」；**两家 round-2 + 自洽统一禁用户 retract**。
+
 ## 附录 B. 与当前代码的准确性修正（已对照源码）
 
 1. **fact key 布局**：`fact:v1:{name_len}:{name}/{arity}:{identity}`；`identity=FNV-1a(bincode(full Term))`；**无 `arg1_hash`**；`storage_key` private；`canonical_identity`；`fact_storage_key` 待抽出。非 `fact:v1:name:arity:{arg1_hash}:{term_hash}`。
 2. **`is_reserved` 语义**：`fact_store.rs::is_reserved` = 非 FactStore 承载 + canonical + builtin/index/graph；读时 `FactStoreProvider::facts_for`/`term_to_fact_key` 过滤；写时 `route_fact_write`/`route_retract`/`validate_fact` 过滤。**不是**「用户不可写」→ 新增 `is_projected_fact`。
 3. **crate 依赖**：`zlf-core→zlf-storage→zlf-prolog→zlf-query`；`zlf-prolog→zlf-index`；`zlf-index` ↛ `zlf-storage`；`zlf-storage`→`zlf-core`。`Term`=`zlf_prolog::parser::Term`。`zlf-index` 已有 `temporal_event.rs`/`temporal_event_support.rs` + `temporal_contract.rs`，但**旧 `temporal:v1` 用独立 RocksDB**。
 4. **`MutationKind`/`MutationEvent`**：`zlf-storage::lifecycle.rs`（非 `mutation.rs`）；`MutationEvent{schema_version,sequence,entity,source_version,kind,occurred_at}`；`MutationKind::{Upsert,Delete,RebuildRequired,ConfigurationChanged}`；`append_event_at`；`MUTATION_EVENT_SCHEMA_VERSION=1`；outbox `NEXT_SEQUENCE_KEY`。
-5. **可见性**：`write_guard`/`db`/`NEXT_SEQUENCE_KEY`/`outbox_key` `pub(crate)`；**无 `allocate_sequence`**；`next_mutation_sequence` private。`put_raw`/`delete_raw` 公开 + `validate_raw_key` `GRAPH_PREFIXES`（node/edge/ver/idx/meta:predicate/entity-state/outbox/bulk-session；**不含 fact/event**）。
+5. **可见性**：`write_guard`/`db`/`NEXT_SEQUENCE_KEY`/`outbox_key` `pub(crate)`；**无 `allocate_sequence`**；`next_mutation_sequence` private。`put_raw`/`delete_raw` 公开 + `validate_raw_key` `GRAPH_PREFIXES`（node/edge/ver/idx/meta:predicate/entity-state/outbox/bulk-session；**当前不含 fact/event**；v2 增 `fact:v1:`/`event:`/`event:v2:`）。**round-2 G2-2.1**：`StorageFactStore::put_fact`/`delete_fact` 当前用 `put_raw`/`delete_raw`；加 `fact:v1:` 拦截后须改走 `zlf-storage` 受控 `apply_fact_mutation_with_event`，不能再 `put_raw("fact:v1:...")`。
 6. **`temporal:v1`**：`{gen}` + `encode_ordered_micros`；`time_key`=`prefix+len(gen)+gen+ordered_micros+id`；`EventTimeStore::open` 独立 DB；`EventRecord`/`ValidityRecord`；4 谓词 `temporal_on/2`,`temporal_between/3`,`valid_at/2`,`valid_overlaps/3`。
 7. **`hex`**：`zlf-storage::bulk::hex`（`pub(crate)`）；**无 `temporal_manifest_store.rs`**。
 8. **`is_logical_fact_head`**（zlf-query D9）：`!is_reserved && is_ground` + arity≥3；需加 `!is_projected_fact`。
 9. **tabling**：`PredicateRegistry`（`PredicateKind`…需 `ProjectedFact`）；`RocksTableBackend`；`table_manager.invalidate_predicates`/`invalidate_facts`/`invalidate_facts_inserted`；`refresh_registry`；`populate_registry`（`StorageFactStore::predicate_keys()`）。实际入口 `refresh_after_mutation`/`finish_property_mutation`/`invalidate_fact`，非 `execute_mutations@lib.rs`。
 10. **`FactStoreProvider`** vs **`StorageFactProvider`**：fact:v1 走 `FactStoreProvider`（无 `facts_for_goal_bounded` 覆盖）；graph 走 `StorageFactProvider`（`storage_goal.rs::facts_for_bound_goal`）；`external_answer_limit`=`DEFAULT_EXTERNAL_ANSWER_LIMIT`/100k。**`FactStore` arity≥3**。
 11. **checkpoint**：无 `ZlfDatabase::checkpoint`/`Storage::create_checkpoint`；`rocksdb` 0.24 自带 `rocksdb::checkpoint::Checkpoint`；另有独立 `temporal` DB + BM25/vector 目录 + `<db>/objects` CAS。
-12. **`session_state`**：原 v1 提案，非现有；半开 `[From,To)`；`null`；`session_state_known` 事务轴；与现有 `ValidityRecord`（`valid_from/to` + `source_version`，per-gen，可删）区分。
+12. **`session_state`**：原 v1 提案，非现有；`session_state/6` 半开 `[From,To)`；`null`；**`session_state_known/8` bitemporal**（event-time `ValidFrom/ValidTo` × recorded `RecordedFrom/RecordedTo`）；与现有 `ValidityRecord`（`valid_from/to` + `source_version`，per-gen，可删）区分；禁用户 assert/retract；`rebuild_session_state`。
 13. **`event_causation/3`** vs 原 v1 `event_caused_by`；`event_caused_by` 不存在。
 14. **`EventAppended`**：`MutationKind::EventAppended{event_sequence}`（非 `MutationEvent::EventAppended`，非 `sequence` 字段名）。
-15. **`event/5` arity=5**；所有 event 谓词 arity≥3 满足 FactStore P/3+；`session_state/6`、`session_state_known/6` arity=6。
+15. **`event/5` arity=5**；所有 event 谓词 arity≥3 满足 FactStore P/3+；`session_state/6` arity=6、`session_state_known/8` arity=8。
 
 ## 11. 参考
 
