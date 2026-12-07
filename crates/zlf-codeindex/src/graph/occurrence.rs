@@ -170,8 +170,7 @@ fn collect_identifiers(node: Node, source: &[u8], out: &mut Vec<String>) {
 fn clean_identifier(raw: &str) -> String {
     raw.trim()
         .split(['.', ':'])
-        .filter(|s| !s.is_empty())
-        .next_back()
+        .rfind(|s| !s.is_empty())
         .unwrap_or("")
         .trim_end_matches("()")
         .to_string()
